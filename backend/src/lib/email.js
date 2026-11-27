@@ -1,12 +1,42 @@
-// Stub de envio de e-mail. Troque pelo provedor real (Resend/Nodemailer) na Release 3.
-// Mantido isolado para não travar o CRUD de Personagem (foco da Release 2) por falta de API key.
+const API_URL = 'https://api.brevo.com/v3/smtp/email';
+
+async function enviarUm(destino, assunto, html) {
+  const res = await fetch(API_URL, {
+    method: 'POST',
+    headers: {
+      'api-key': process.env.BREVO_API_KEY,
+      'Content-Type': 'application/json',
+      accept: 'application/json',
+    },
+    body: JSON.stringify({
+      sender: { name: 'NotRPGpédia', email: process.env.EMAIL_REMETENTE },
+      to: [{ email: destino }],
+      subject: assunto,
+      htmlContent: html,
+    }),
+  });
+  if (!res.ok) console.error('[email] falha ao enviar:', res.status, await res.text());
+}
+
 export async function enviarEmailSessaoMarcada(jogadores, sessao) {
-  if (!process.env.RESEND_API_KEY) {
-    console.log(
-      `[email stub] Sessão em ${sessao.data} ${sessao.hora_inicio}-${sessao.hora_fim} ` +
-        `seria notificada para: ${jogadores.map((j) => j.email).join(", ") || "(nenhum jogador)"}`
-    );
+  const emails = jogadores.map((j) => j.email).filter(Boolean);
+  if (emails.length === 0) return;
+
+  if (!process.env.BREVO_API_KEY || !process.env.EMAIL_REMETENTE) {
+    console.log('[email] BREVO_API_KEY ou EMAIL_REMETENTE não configurados; e-mail não enviado.');
     return;
   }
-  // TODO Release 3: integrar Resend de fato.
+
+  const [ano, mes, dia] = String(sessao.data).slice(0, 10).split('-');
+  const quando = `${dia}/${mes}/${ano}, das ${String(sessao.hora_inicio).slice(0, 5)} às ${String(sessao.hora_fim).slice(0, 5)}`;
+  const html = `<p>O mestre marcou uma sessão para <strong>${quando}</strong>.</p><p>Acesse o NotRPGpédia para ver os detalhes.</p>`;
+
+  // um e-mail por jogador, para ninguém ver o endereço dos outros
+  for (const email of emails) {
+    try {
+      await enviarUm(email, 'Nova sessão de RPG marcada', html);
+    } catch (err) {
+      console.error('[email] erro ao enviar para', email, err);
+    }
+  }
 }

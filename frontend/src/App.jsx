@@ -10,12 +10,14 @@ import { CriarFicha } from "./pages/CriarFicha";
 import { EditarFicha } from "./pages/EditarFicha";
 import { CalendarioConflito } from "./pages/CalendarioConflito";
 import { EntrarCampanha } from "./pages/EntrarCampanha";
+import { NovaSenha } from "./pages/NovaSenha";
 
 export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/perfil" element={<RotaPrivada><SelecaoPerfil /></RotaPrivada>} />
+      <Route path="/nova-senha" element={<NovaSenha />} />
       <Route path="/entrar/:token" element={<EntrarCampanha />} />
 
       <Route path="/mestre" element={<RotaPrivada exigePerfil><HomeMestre /></RotaPrivada>} />

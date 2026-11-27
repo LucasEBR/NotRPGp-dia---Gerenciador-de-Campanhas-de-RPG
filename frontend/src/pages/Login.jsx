@@ -32,7 +32,9 @@ export function Login() {
 
   async function recuperarSenha() {
     if (!email) return setErro("Informe seu e-mail para recuperar a senha.");
-    const { error } = await supabase.auth.resetPasswordForEmail(email);
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+  redirectTo: `${window.location.origin}/nova-senha`,
+});
     if (error) return setErro(error.message);
     setMensagem("Enviamos um link de recuperação para o seu e-mail.");
   }

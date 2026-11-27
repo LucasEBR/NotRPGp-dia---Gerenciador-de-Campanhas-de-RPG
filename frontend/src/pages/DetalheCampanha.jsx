@@ -203,6 +203,10 @@ export function DetalheCampanha() {
         )}
       </div>
 
+      <button className='secundario' onClick={() => baixarCsv(`/campanhas/${id}/relatorio`, 'relatorio-campanha.csv').catch((e) => setErro(e.message))}>
+      Exportar relatório (CSV)
+      </button>
+
       {erro && <p style={{ color: "var(--cor-perigo)" }}>{erro}</p>}
     </Layout>
   );

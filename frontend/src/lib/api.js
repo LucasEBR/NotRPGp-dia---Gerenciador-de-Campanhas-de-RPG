@@ -34,3 +34,17 @@ export const api = {
   put: (path, body) => request(path, { method: "PUT", body: JSON.stringify(body) }),
   del: (path) => request(path, { method: "DELETE" }),
 };
+
+export async function baixarCsv(path, nomeArquivo) {
+  const { data } = await supabase.auth.getSession();
+  const res = await fetch(`${API_URL}${path}`, {
+    headers: { Authorization: `Bearer ${data.session?.access_token}` },
+  });
+  if (!res.ok) throw new Error('Não foi possível gerar o relatório.');
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nomeArquivo;
+  a.click();
+  URL.revokeObjectURL(url);
+}

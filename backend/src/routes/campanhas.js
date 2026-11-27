@@ -162,6 +162,29 @@ campanhasRouter.get(
   }
 );
 
+campanhasRouter.get('/:campanhaId/relatorio', requireCampaignMaster(), async (req, res) => {
+  const { rows } = await query(
+    `select p.nome as personagem, u.nome as jogador, p.sistema_rpg,
+            to_char(p.criado_em, 'DD/MM/YYYY') as criado_em
+     from personagens p
+     join usuarios u on u.id = p.jogador_id
+     where p.campanha_id = $1
+     order by p.nome`,
+    [req.params.campanhaId]
+  );
+
+  const campo = (v) => '"' + String(v ?? '').replaceAll('"', '""') + '"';
+  const linhas = rows.map((r) =>
+    [r.personagem, r.jogador, r.sistema_rpg, r.criado_em].map(campo).join(';')
+  );
+  // BOM + separador ponto e vírgula: o Excel em português abre com acentos corretos
+  const csv = '\uFEFF' + ['Personagem;Jogador;Sistema;Criado em', ...linhas].join('\r\n');
+
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename=relatorio-campanha.csv');
+  res.send(csv);
+});
+
 // UPDATE — só o mestre da campanha
 campanhasRouter.put(
   "/:campanhaId",

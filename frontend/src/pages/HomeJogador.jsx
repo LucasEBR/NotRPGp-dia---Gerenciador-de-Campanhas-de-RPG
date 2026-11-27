@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { Layout } from "../components/Layout";
 import { Carregando } from "../components/Carregando";
+import { CampanhaCard } from "../components/CampanhaCard";
 import { nomeSistema } from "../lib/sistemas";
 import { Avatar } from "../components/Avatar";
 
@@ -85,16 +86,13 @@ export function HomeJogador() {
             {campanhas.length === 0 ? (
               <p className="texto-fraco">Você ainda não entrou em nenhuma campanha.</p>
             ) : (
-              <div className="grade-cartoes">
+              <div className="lista-campanhas">
                 {campanhas.map((c) => (
-                  <div key={c.id} className="cartao">
-                    <span className="etiqueta">{nomeSistema(c.sistema_rpg)}</span>
-                    <Link to={`/campanhas/${c.id}`} className="cartao__titulo">{c.nome}</Link>
-                    <span className="cartao__rodape">
-                      <Link to={`/campanhas/${c.id}/calendario`}>Agenda</Link>
-                      <Link to={`/campanhas/${c.id}`}>Abrir →</Link>
-                    </span>
-                  </div>
+                  <CampanhaCard
+                    key={c.id}
+                    campanha={c}
+                    acoes={[{ rotulo: "Agenda", para: `/campanhas/${c.id}/calendario` }]}
+                  />
                 ))}
               </div>
             )}

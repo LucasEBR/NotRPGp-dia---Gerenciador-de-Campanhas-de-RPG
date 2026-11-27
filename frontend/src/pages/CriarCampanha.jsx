@@ -3,6 +3,8 @@ import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { Layout } from "../components/Layout";
 import { SISTEMAS, nomeSistema } from "../lib/sistemas";
+import { enviarCapaCampanha } from "../lib/avatar";
+import { useAuth } from "../lib/AuthContext";
 
 
 
@@ -14,8 +16,34 @@ export function CriarCampanha() {
   const [nome, setNome] = useState("");
   const [sistema, setSistema] = useState(SISTEMAS[0].valor);
   const [descricao, setDescricao] = useState("");
+  const [capaUrl, setCapaUrl] = useState(null);
+  const [enviandoCapa, setEnviandoCapa] = useState(false);
   const [erro, setErro] = useState(null);
   const navigate = useNavigate();
+  const { usuario } = useAuth();
+
+  // Faz o upload na hora em que o mestre escolhe o arquivo e guarda só a URL.
+  async function escolherCapa(e) {
+    const arquivo = e.target.files?.[0];
+    if (!arquivo) return;
+    if (!arquivo.type.startsWith("image/")) {
+      setErro("O arquivo precisa ser uma imagem.");
+      return;
+    }
+    if (arquivo.size > 3 * 1024 * 1024) {
+      setErro("A imagem precisa ter no máximo 3 MB.");
+      return;
+    }
+    setErro(null);
+    setEnviandoCapa(true);
+    try {
+      setCapaUrl(await enviarCapaCampanha(arquivo, usuario.id));
+    } catch (err) {
+      setErro("Não foi possível enviar a imagem: " + err.message);
+    } finally {
+      setEnviandoCapa(false);
+    }
+  }
 
   // no modo edição, preenche o formulário com os dados atuais da campanha
   useEffect(() => {
@@ -26,6 +54,7 @@ export function CriarCampanha() {
         setNome(c.nome);
         setSistema(c.sistema_rpg);
         setDescricao(c.descricao || "");
+        setCapaUrl(c.capa_url || null);
       })
       .catch((e) => setErro(e.message));
   }, [id]);
@@ -34,7 +63,9 @@ export function CriarCampanha() {
     e.preventDefault();
     setErro(null);
     // o sistema só é enviado na criação: depois disso ele não pode mudar
-    const corpo = editando ? { nome, descricao } : { nome, sistema_rpg: sistema, descricao };
+    const corpo = editando
+      ? { nome, descricao, capa_url: capaUrl }
+      : { nome, sistema_rpg: sistema, descricao, capa_url: capaUrl };
     try {
       const campanha = editando
         ? await api.put(`/campanhas/${id}`, corpo)
@@ -79,8 +110,23 @@ export function CriarCampanha() {
           <label>Descrição (opcional)</label>
           <textarea rows={3} value={descricao} onChange={(e) => setDescricao(e.target.value)} />
 
+          <label>Imagem de capa (opcional)</label>
+          <div
+            className="capa-previa"
+            style={capaUrl ? { backgroundImage: `url(${capaUrl})` } : undefined}
+          >
+            {!capaUrl && "Sem imagem — o card usa a cor do sistema"}
+          </div>
+          <input type="file" accept="image/*" onChange={escolherCapa} disabled={enviandoCapa} />
+          {enviandoCapa && <p className="dica">Enviando imagem...</p>}
+          {capaUrl && !enviandoCapa && (
+            <button type="button" className="secundario" onClick={() => setCapaUrl(null)}>
+              Remover imagem
+            </button>
+          )}
+
           {erro && <p style={{ color: "var(--cor-perigo)" }}>{erro}</p>}
-          <button className="primario" type="submit">
+          <button className="primario" type="submit" disabled={enviandoCapa}>
             {editando ? "Salvar alterações" : "Criar campanha"}
           </button>
         </form>

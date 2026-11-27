@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import { Layout } from "../components/Layout";
 import { Carregando } from "../components/Carregando";
-import { nomeSistema } from "../lib/sistemas";
+import { CampanhaCard } from "../components/CampanhaCard";
 
 export function HomeMestre() {
   const [campanhas, setCampanhas] = useState([]);
@@ -37,14 +37,13 @@ export function HomeMestre() {
       {carregando && <Carregando />}
       {erro && <p className="mensagem-erro">{erro}</p>}
 
-      <div className="grade-cartoes">
+      <div className="lista-campanhas">
         {filtradas.map((c) => (
-          <Link key={c.id} to={`/campanhas/${c.id}`} className="cartao cartao--link">
-            <span className="etiqueta">{nomeSistema(c.sistema_rpg)}</span>
-            <strong className="cartao__titulo">{c.nome}</strong>
-            {c.descricao && <p className="cartao__texto">{c.descricao}</p>}
-            <span className="cartao__rodape">Abrir campanha →</span>
-          </Link>
+          <CampanhaCard
+            key={c.id}
+            campanha={c}
+            acoes={[{ rotulo: "Editar", para: `/campanhas/${c.id}/editar` }]}
+          />
         ))}
       </div>
 

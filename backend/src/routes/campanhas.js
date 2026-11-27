@@ -33,15 +33,15 @@ async function dadosDeEntrada(token) {
 
 // CREATE — gera já com QR Code de acesso (expira em N horas)
 campanhasRouter.post("/", validate(criarCampanhaSchema), async (req, res) => {
-  const { nome, sistema_rpg, descricao } = req.body;
+  const { nome, sistema_rpg, descricao, capa_url } = req.body;
   const token = nanoid(24);
   const expiraEm = new Date(Date.now() + HORAS_EXPIRACAO * 60 * 60 * 1000);
 
   const { rows } = await query(
-    `insert into campanhas (mestre_id, nome, sistema_rpg, descricao, qr_code_token, qr_code_expira_em)
-     values ($1, $2, $3, $4, $5, $6)
+    `insert into campanhas (mestre_id, nome, sistema_rpg, descricao, capa_url, qr_code_token, qr_code_expira_em)
+     values ($1, $2, $3, $4, $5, $6, $7)
      returning *`,
-    [req.user.id, nome, sistema_rpg, descricao ?? null, token, expiraEm]
+    [req.user.id, nome, sistema_rpg, descricao ?? null, capa_url ?? null, token, expiraEm]
   );
 
   const campanha = rows[0];
@@ -192,13 +192,17 @@ campanhasRouter.put(
   validate(editarCampanhaSchema),
   async (req, res) => {
     const { nome, descricao } = req.body;
+    // capa_url aceita null como "remover a capa", então coalesce não serve:
+    // só troca a coluna se o campo veio no corpo da requisição.
+    const trocarCapa = Object.hasOwn(req.body, "capa_url");
     const { rows } = await query(
       `update campanhas
        set nome = coalesce($1, nome),
-           descricao = coalesce($2, descricao)
-       where id = $3
+           descricao = coalesce($2, descricao),
+           capa_url = case when $3 then $4 else capa_url end
+       where id = $5
        returning *`,
-      [nome ?? null, descricao ?? null, req.params.campanhaId]
+      [nome ?? null, descricao ?? null, trocarCapa, req.body.capa_url ?? null, req.params.campanhaId]
     );
     res.json(rows[0]);
   }

@@ -27,7 +27,10 @@ export async function enviarEmailSessaoMarcada(jogadores, sessao) {
     return;
   }
 
-  const [ano, mes, dia] = String(sessao.data).slice(0, 10).split('-');
+  const dataIso = sessao.data instanceof Date
+    ? sessao.data.toISOString().slice(0, 10)
+    : String(sessao.data).slice(0, 10);
+  const [ano, mes, dia] = dataIso.split('-');
   const quando = `${dia}/${mes}/${ano}, das ${String(sessao.hora_inicio).slice(0, 5)} às ${String(sessao.hora_fim).slice(0, 5)}`;
   const html = `<p>O mestre marcou uma sessão para <strong>${quando}</strong>.</p><p>Acesse o NotRPGpédia para ver os detalhes.</p>`;
 

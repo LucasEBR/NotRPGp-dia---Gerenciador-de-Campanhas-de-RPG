@@ -1,32 +1,41 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { Layout } from "../components/Layout";
+import { Carregando } from "../components/Carregando";
+import { nomeSistema } from "../lib/sistemas";
+import { Avatar } from "../components/Avatar";
 
 const TAM_PAGINA = 10;
 
 export function HomeJogador() {
+  const navigate = useNavigate();
+  const [campanhas, setCampanhas] = useState([]);
   const [personagens, setPersonagens] = useState([]);
   const [pagina, setPagina] = useState(1);
   const [total, setTotal] = useState(0);
   const [tokenEntrar, setTokenEntrar] = useState("");
+  const [entrando, setEntrando] = useState(false);
   const [erro, setErro] = useState(null);
   const [carregando, setCarregando] = useState(true);
 
-  function carregar(p = 1) {
-    api
+  function carregarPersonagens(p = 1) {
+    return api
       .get(`/personagens?page=${p}&pageSize=${TAM_PAGINA}`)
       .then((r) => {
-        setPersonagens(r.dados);
-        setTotal(r.total);
+        setPersonagens(Array.isArray(r) ? r : r.dados ?? []);
+        setTotal(Array.isArray(r) ? r.length : r.total ?? 0);
         setPagina(p);
-      })
-      .catch((e) => setErro(e.message))
-      .finally(() => setCarregando(false));
+      });
   }
 
   useEffect(() => {
-    carregar(1);
+    Promise.all([
+      api.get("/campanhas").then((lista) => setCampanhas(lista.filter((c) => !c.sou_mestre))),
+      carregarPersonagens(1),
+    ])
+      .catch((e) => setErro(e.message))
+      .finally(() => setCarregando(false));
   }, []);
 
   const totalPaginas = Math.max(Math.ceil(total / TAM_PAGINA), 1);
@@ -34,87 +43,99 @@ export function HomeJogador() {
   async function entrarNaCampanha(e) {
     e.preventDefault();
     setErro(null);
+    setEntrando(true);
     try {
       // aceita tanto o código puro quanto o link de convite inteiro (pega o trecho final)
       const token = tokenEntrar.trim().split("/").filter(Boolean).pop();
       const campanha = await api.post("/campanhas/entrar", { token });
-      setTokenEntrar("");
-      window.location.href = `/campanhas/${campanha.id}`;
+      navigate(`/campanhas/${campanha.id}`);
     } catch (e) {
       setErro(e.message);
+    } finally {
+      setEntrando(false);
     }
   }
 
   return (
-    <Layout>
-      <h2>Meus Personagens</h2>
-
-      <form onSubmit={entrarNaCampanha} className="cartao">
-        <label>Entrar em campanha pelo código ou link do convite</label>
-        <div style={{ display: "flex", gap: "0.5rem" }}>
+    <Layout titulo="Início">
+      <form onSubmit={entrarNaCampanha} className="cartao cartao--destaque">
+        <label htmlFor="convite"><strong>Entrar em uma campanha</strong></label>
+        <p className="cartao__texto">Cole o link ou o código que o mestre te enviou.</p>
+        <div className="linha-formulario">
           <input
-            placeholder="Cole o link ou o código do convite"
+            id="convite"
+            placeholder="https://.../entrar/abc123 ou abc123"
             value={tokenEntrar}
             onChange={(e) => setTokenEntrar(e.target.value)}
+            required
           />
-          <button className="primario" type="submit">Entrar</button>
+          <button className="primario" type="submit" disabled={entrando}>
+            {entrando ? "Entrando..." : "Entrar"}
+          </button>
         </div>
       </form>
 
-      {erro && <p style={{ color: "var(--cor-perigo)" }}>{erro}</p>}
-      {carregando && <p>Carregando...</p>}
+      {erro && <p className="mensagem-erro">{erro}</p>}
+      {carregando && <Carregando />}
 
-      {personagens.map((p) => (
-        <Link key={p.id} to={`/personagens/${p.id}`} style={{ textDecoration: "none", color: "inherit" }}>
-          {/* NOVO: cartão em linha, com o avatar à esquerda */}
-          <div className="cartao" style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-            {p.avatar_url ? (
-              <img
-                src={p.avatar_url}
-                alt={`Avatar de ${p.nome}`}
-                style={{ width: 48, height: 48, borderRadius: "50%", objectFit: "cover", flexShrink: 0 }}
-              />
+      {!carregando && (
+        <>
+          <section className="secao">
+            <h2>Campanhas em que jogo</h2>
+            {campanhas.length === 0 ? (
+              <p className="texto-fraco">Você ainda não entrou em nenhuma campanha.</p>
             ) : (
-              <div
-                style={{
-                  width: 48,
-                  height: 48,
-                  borderRadius: "50%",
-                  background: "#332f45",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  fontWeight: 700,
-                  flexShrink: 0,
-                }}
-              >
-                {p.nome.charAt(0).toUpperCase()}
+              <div className="grade-cartoes">
+                {campanhas.map((c) => (
+                  <div key={c.id} className="cartao">
+                    <span className="etiqueta">{nomeSistema(c.sistema_rpg)}</span>
+                    <Link to={`/campanhas/${c.id}`} className="cartao__titulo">{c.nome}</Link>
+                    <span className="cartao__rodape">
+                      <Link to={`/campanhas/${c.id}/calendario`}>Agenda</Link>
+                      <Link to={`/campanhas/${c.id}`}>Abrir →</Link>
+                    </span>
+                  </div>
+                ))}
               </div>
             )}
-            <div>
-              <strong>{p.nome}</strong>
-              <p style={{ color: "var(--cor-texto-fraco)", margin: "0.25rem 0 0" }}>
-                Sistema: {p.sistema_rpg}
+          </section>
+
+          <section className="secao">
+            <h2>Meus personagens</h2>
+            {personagens.length === 0 ? (
+              <p className="texto-fraco">
+                Você ainda não tem personagens. Entre em uma campanha e crie sua ficha por lá.
               </p>
-            </div>
-          </div>
-        </Link>
-      ))}
+            ) : (
+              <ul className="lista">
+                {personagens.map((p) => (
+                  <li key={p.id}>
+                    <Link to={`/personagens/${p.id}`} className="lista__item">
+                      <Avatar url={p.avatar_url} nome={p.nome} />
+                      <span>
+                        <strong>{p.nome}</strong>
+                        <span className="texto-fraco"> · {nomeSistema(p.sistema_rpg)}</span>
+                      </span>
+                      <span className="lista__seta" aria-hidden="true">›</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
 
-      {!carregando && personagens.length === 0 && (
-        <p style={{ color: "var(--cor-texto-fraco)" }}>Você ainda não tem personagens.</p>
-      )}
-
-      {total > TAM_PAGINA && (
-        <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
-          <button className="secundario" disabled={pagina <= 1} onClick={() => carregar(pagina - 1)}>
-            Anterior
-          </button>
-          <span>Página {pagina} de {totalPaginas}</span>
-          <button className="secundario" disabled={pagina >= totalPaginas} onClick={() => carregar(pagina + 1)}>
-            Próxima
-          </button>
-        </div>
+            {total > TAM_PAGINA && (
+              <div className="paginacao">
+                <button className="secundario" disabled={pagina <= 1} onClick={() => carregarPersonagens(pagina - 1)}>
+                  Anterior
+                </button>
+                <span>Página {pagina} de {totalPaginas}</span>
+                <button className="secundario" disabled={pagina >= totalPaginas} onClick={() => carregarPersonagens(pagina + 1)}>
+                  Próxima
+                </button>
+              </div>
+            )}
+          </section>
+        </>
       )}
     </Layout>
   );

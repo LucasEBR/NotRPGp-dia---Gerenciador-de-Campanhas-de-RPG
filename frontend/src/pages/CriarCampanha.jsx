@@ -2,12 +2,9 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { Layout } from "../components/Layout";
+import { SISTEMAS, nomeSistema } from "../lib/sistemas";
 
-const SISTEMAS = [
-  { valor: "dnd5e", rotulo: "D&D 5e" },
-  { valor: "tormenta20", rotulo: "Tormenta20 Jogo do Ano" },
-  { valor: "ordem_paranormal", rotulo: "Ordem Paranormal RPG" },
-];
+
 
 // Serve para CRIAR (rota /mestre/campanhas/nova) e para EDITAR (rota /campanhas/:id/editar)
 export function CriarCampanha() {
@@ -36,7 +33,8 @@ export function CriarCampanha() {
   async function enviar(e) {
     e.preventDefault();
     setErro(null);
-    const corpo = { nome, sistema_rpg: sistema, descricao };
+    // o sistema só é enviado na criação: depois disso ele não pode mudar
+    const corpo = editando ? { nome, descricao } : { nome, sistema_rpg: sistema, descricao };
     try {
       const campanha = editando
         ? await api.put(`/campanhas/${id}`, corpo)
@@ -48,19 +46,35 @@ export function CriarCampanha() {
   }
 
   return (
-    <Layout>
-      <div className="cartao" style={{ maxWidth: 480 }}>
-        <h2>{editando ? "Editar Campanha" : "Nova Campanha"}</h2>
+    <Layout
+      titulo={editando ? "Editar campanha" : "Nova campanha"}
+      trilha={
+        editando
+          ? [{ rotulo: "Minhas campanhas", para: "/mestre" }, { rotulo: nome || "Campanha", para: `/campanhas/${id}` }]
+          : [{ rotulo: "Minhas campanhas", para: "/mestre" }]
+      }
+    >
+      <div className="cartao" style={{ maxWidth: 560 }}>
         <form onSubmit={enviar}>
           <label>Nome</label>
           <input value={nome} onChange={(e) => setNome(e.target.value)} required />
 
           <label>Sistema de RPG</label>
-          <select value={sistema} onChange={(e) => setSistema(e.target.value)}>
-            {SISTEMAS.map((s) => (
-              <option key={s.valor} value={s.valor}>{s.rotulo}</option>
-            ))}
-          </select>
+          {editando ? (
+            <>
+              <input value={nomeSistema(sistema)} disabled />
+              <p className="dica">O sistema é definido na criação e não pode ser alterado.</p>
+            </>
+          ) : (
+            <>
+              <select value={sistema} onChange={(e) => setSistema(e.target.value)}>
+                {SISTEMAS.map((s) => (
+                  <option key={s.valor} value={s.valor}>{s.rotulo}</option>
+                ))}
+              </select>
+              <p className="dica">Atenção: o sistema não poderá ser trocado depois. As fichas seguem o modelo dele.</p>
+            </>
+          )}
 
           <label>Descrição (opcional)</label>
           <textarea rows={3} value={descricao} onChange={(e) => setDescricao(e.target.value)} />

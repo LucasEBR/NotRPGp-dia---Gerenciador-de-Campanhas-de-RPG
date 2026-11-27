@@ -3,6 +3,9 @@ import { useParams, useNavigate, Link } from "react-router-dom";
 import { api, baixarCsv } from "../lib/api";
 import { useAuth } from "../lib/AuthContext";
 import { Layout } from "../components/Layout";
+import { Carregando } from "../components/Carregando";
+import { Avatar } from "../components/Avatar";
+import { nomeSistema } from "../lib/sistemas";
 
 const TAM_PAGINA = 10;
 
@@ -68,15 +71,29 @@ export function DetalheCampanha() {
     }
   }
 
-  if (!campanha) return <Layout><p>{erro || "Carregando..."}</p></Layout>;
+  if (!campanha)
+    return (
+      <Layout titulo="Campanha">
+        {erro ? <p className="mensagem-erro">{erro}</p> : <Carregando />}
+      </Layout>
+    );
 
   const souMestre = campanha.mestre_id === usuario?.id;
+  const trilha = [souMestre ? { rotulo: "Minhas campanhas", para: "/mestre" } : { rotulo: "Início", para: "/jogador" }];
   const totalPaginas = Math.max(Math.ceil(total / TAM_PAGINA), 1);
 
   return (
-    <Layout>
-      <h2>{campanha.nome}</h2>
-      <p style={{ color: "var(--cor-texto-fraco)" }}>Sistema: {campanha.sistema_rpg}</p>
+    <Layout
+      titulo={campanha.nome}
+      trilha={trilha}
+      acoes={
+        <>
+          <Link to={`/campanhas/${id}/calendario`} className="botao primario">Agenda e sessões</Link>
+          {souMestre && <Link to={`/campanhas/${id}/editar`} className="botao secundario">Editar</Link>}
+        </>
+      }
+    >
+      <span className="etiqueta">{nomeSistema(campanha.sistema_rpg)}</span>
       {campanha.descricao && <p>{campanha.descricao}</p>}
 
       {souMestre && (
@@ -124,45 +141,20 @@ export function DetalheCampanha() {
         </div>
 
         {/* NOVO: cada linha mostra o avatar do personagem */}
-        {personagens.map((p) => (
-          <div
-            key={p.id}
-            style={{
-              padding: "0.5rem 0",
-              borderTop: "1px solid #332f45",
-              display: "flex",
-              alignItems: "center",
-              gap: "0.75rem",
-            }}
-          >
-            {p.avatar_url ? (
-              <img
-                src={p.avatar_url}
-                alt={`Avatar de ${p.nome}`}
-                style={{ width: 36, height: 36, borderRadius: "50%", objectFit: "cover", flexShrink: 0 }}
-              />
-            ) : (
-              <div
-                style={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: "50%",
-                  background: "#332f45",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  fontWeight: 700,
-                  flexShrink: 0,
-                }}
-              >
-                {p.nome.charAt(0).toUpperCase()}
-              </div>
-            )}
-            <span>
-              {p.nome} <span style={{ color: "var(--cor-texto-fraco)" }}>— {p.jogador_nome}</span>
-            </span>
-          </div>
-        ))}
+        <ul className="lista" style={{ marginTop: "0.75rem" }}>
+          {personagens.map((p) => (
+            <li key={p.id}>
+              <Link to={`/personagens/${p.id}`} className="lista__item">
+                <Avatar url={p.avatar_url} nome={p.nome} tamanho={40} />
+                <span>
+                  <strong>{p.nome}</strong>
+                  <span className="texto-fraco"> · {p.jogador_nome}</span>
+                </span>
+                <span className="lista__seta" aria-hidden="true">›</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
         {personagens.length === 0 && (
           <p style={{ color: "var(--cor-texto-fraco)" }}>Nenhum personagem encontrado.</p>
         )}
@@ -186,28 +178,22 @@ export function DetalheCampanha() {
         </div>
       </div>
 
-      <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-        <Link to={`/personagens/novo?campanha_id=${id}`}>
-          <button className="primario">+ Criar ficha nesta campanha</button>
-        </Link>
-        <Link to={`/campanhas/${id}/calendario`}>
-          <button className="secundario">Calendário de Disponibilidade / Conflito</button>
-        </Link>
+      <div className="cabecalho-pagina__acoes">
+        <Link to={`/personagens/novo?campanha_id=${id}`} className="botao primario">+ Criar ficha nesta campanha</Link>
         {souMestre && (
           <>
-            <Link to={`/campanhas/${id}/editar`}>
-              <button className="secundario">Editar campanha</button>
-            </Link>
+            <button
+              className="secundario"
+              onClick={() => baixarCsv(`/campanhas/${id}/relatorio`, "relatorio-campanha.csv").catch((e) => setErro(e.message))}
+            >
+              Exportar relatório (CSV)
+            </button>
             <button className="secundario" onClick={excluirCampanha}>Excluir campanha</button>
           </>
         )}
       </div>
 
-      <button className='secundario' onClick={() => baixarCsv(`/campanhas/${id}/relatorio`, 'relatorio-campanha.csv').catch((e) => setErro(e.message))}>
-      Exportar relatório (CSV)
-      </button>
-
-      {erro && <p style={{ color: "var(--cor-perigo)" }}>{erro}</p>}
+      {erro && <p className="mensagem-erro">{erro}</p>}
     </Layout>
   );
 }

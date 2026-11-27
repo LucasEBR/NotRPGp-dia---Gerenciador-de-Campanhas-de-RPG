@@ -1,120 +1,217 @@
-import { useEffect, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../lib/api";
-import { useAuth } from "../lib/AuthContext"; // NOVO
-import { enviarAvatar } from "../lib/avatar"; // NOVO
+import { useAuth } from "../lib/AuthContext";
+import { enviarAvatar } from "../lib/avatar";
+import { nomeSistema } from "../lib/sistemas";
 import { Layout } from "../components/Layout";
+import { Carregando } from "../components/Carregando";
+import { Avatar } from "../components/Avatar";
+import { FichaContext } from "../components/ficha/Campos";
+import { ABAS_DND, CabecalhoDnd } from "../components/ficha/FichaDnd";
+import { ABAS_TORMENTA, CabecalhoTormenta } from "../components/ficha/FichaTormenta";
+import { ABAS_ORDEM, CabecalhoOrdem } from "../components/ficha/FichaOrdem";
+
+// cada sistema tem seu modelo de ficha
+const MODELOS = {
+  dnd5e: { abas: ABAS_DND, Cabecalho: CabecalhoDnd, tema: "dnd" },
+  tormenta20: { abas: ABAS_TORMENTA, Cabecalho: CabecalhoTormenta, tema: "t20" },
+  ordem_paranormal: { abas: ABAS_ORDEM, Cabecalho: CabecalhoOrdem, tema: "ordem" },
+};
 
 export function EditarFicha() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { usuario } = useAuth(); // NOVO
+  const { usuario, perfil } = useAuth();
+
   const [personagem, setPersonagem] = useState(null);
+  const [valores, setValores] = useState({});
   const [nome, setNome] = useState("");
-  const [classe, setClasse] = useState("");
-  const [nivel, setNivel] = useState(1);
-  const [avatarUrl, setAvatarUrl] = useState(""); // NOVO
-  const [enviandoImagem, setEnviandoImagem] = useState(false); // NOVO
-  const [erro, setErro] = useState(null);
+  const [avatarUrl, setAvatarUrl] = useState(null);
+  const [alterado, setAlterado] = useState(false);
+  const [aba, setAba] = useState(null);
   const [salvando, setSalvando] = useState(false);
+  const [enviandoImagem, setEnviandoImagem] = useState(false);
+  const [mensagem, setMensagem] = useState(null); // { tipo, texto }
+  const [erro, setErro] = useState(null);
 
   useEffect(() => {
-    api.get(`/personagens/${id}`).then((p) => {
-      setPersonagem(p);
-      setNome(p.nome);
-      setClasse(p.ficha?.classe || "");
-      setNivel(p.ficha?.nivel || 1);
-      setAvatarUrl(p.avatar_url || ""); // NOVO
-    }).catch((e) => setErro(e.message));
+    api
+      .get(`/personagens/${id}`)
+      .then((p) => {
+        setPersonagem(p);
+        setValores(p.ficha ?? {});
+        setNome(p.nome);
+        setAvatarUrl(p.avatar_url);
+      })
+      .catch((e) => setErro(e.message));
   }, [id]);
 
-  // NOVO: envia a imagem escolhida para o Supabase Storage
+  // avisa antes de fechar a aba com alterações não salvas
+  useEffect(() => {
+    if (!alterado) return;
+    const aviso = (e) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", aviso);
+    return () => window.removeEventListener("beforeunload", aviso);
+  }, [alterado]);
+
+  const podeEditar = Boolean(personagem?.pode_editar);
+  const modelo = MODELOS[personagem?.sistema_rpg] ?? MODELOS.dnd5e;
+  const abaAtual = aba ?? modelo.abas[0].id;
+
+  const contexto = useMemo(
+    () => ({
+      valores,
+      somenteLeitura: !podeEditar,
+      definir: (chave, valor) => {
+        setValores((v) => ({ ...v, [chave]: valor }));
+        setAlterado(true);
+        setMensagem(null);
+      },
+    }),
+    [valores, podeEditar]
+  );
+
+  const trilha = personagem
+    ? [
+        perfil === "mestre" ? { rotulo: "Minhas campanhas", para: "/mestre" } : { rotulo: "Início", para: "/jogador" },
+        { rotulo: personagem.campanha_nome, para: `/campanhas/${personagem.campanha_id}` },
+      ]
+    : [];
+
+  if (!personagem) {
+    return (
+      <Layout titulo="Ficha">
+        {erro ? <p className="mensagem-erro">{erro}</p> : <Carregando />}
+      </Layout>
+    );
+  }
+
   async function escolherImagem(e) {
     const arquivo = e.target.files?.[0];
+    e.target.value = "";
     if (!arquivo) return;
-    setErro(null);
-    if (!arquivo.type.startsWith("image/")) return setErro("Escolha um arquivo de imagem.");
-    if (arquivo.size > 2 * 1024 * 1024) return setErro("A imagem deve ter no máximo 2 MB.");
+    if (!arquivo.type.startsWith("image/")) return setMensagem({ tipo: "erro", texto: "Escolha um arquivo de imagem." });
+    if (arquivo.size > 2 * 1024 * 1024) return setMensagem({ tipo: "erro", texto: "A imagem deve ter no máximo 2 MB." });
+    setEnviandoImagem(true);
     try {
-      setEnviandoImagem(true);
       setAvatarUrl(await enviarAvatar(arquivo, usuario.id));
+      setAlterado(true);
     } catch {
-      setErro("Não foi possível enviar a imagem. Tente novamente.");
+      setMensagem({ tipo: "erro", texto: "Não foi possível enviar a imagem." });
     } finally {
       setEnviandoImagem(false);
     }
   }
 
-  async function salvar(e) {
-    e.preventDefault();
-    setErro(null);
+  async function salvar() {
+    if (!nome.trim()) return setMensagem({ tipo: "erro", texto: "O personagem precisa de um nome." });
     setSalvando(true);
+    setMensagem(null);
     try {
-      const atualizado = await api.put(`/personagens/${id}`, {
-        nome,
-        ficha: { ...personagem.ficha, classe, nivel: Number(nivel) },
-        avatar_url: avatarUrl || null, // NOVO
-      });
-      setPersonagem(atualizado);
+      const salvo = await api.put(`/personagens/${id}`, { nome: nome.trim(), ficha: valores, avatar_url: avatarUrl || null });
+      setPersonagem((p) => ({ ...p, ...salvo }));
+      setAlterado(false);
+      setMensagem({ tipo: "sucesso", texto: "Ficha salva!" });
     } catch (e) {
-      setErro(e.message);
+      setMensagem({ tipo: "erro", texto: e.message });
     } finally {
       setSalvando(false);
     }
   }
 
   async function excluir() {
-    if (!confirm("Excluir este personagem? Essa ação não pode ser desfeita.")) return;
-    await api.del(`/personagens/${id}`);
-    navigate("/jogador");
+    if (!confirm(`Excluir ${personagem.nome}? Essa ação não pode ser desfeita.`)) return;
+    try {
+      await api.del(`/personagens/${id}`);
+      navigate(`/campanhas/${personagem.campanha_id}`);
+    } catch (e) {
+      setMensagem({ tipo: "erro", texto: e.message });
+    }
   }
 
-  if (!personagem) return <Layout><p>{erro || "Carregando..."}</p></Layout>;
+  const { Cabecalho } = modelo;
 
   return (
-    <Layout>
-      <div className="cartao" style={{ maxWidth: 480 }}>
-        <h2>Editar Ficha</h2>
-        <p style={{ color: "var(--cor-texto-fraco)" }}>Sistema: {personagem.sistema_rpg}</p>
-        <form onSubmit={salvar}>
-          <label>Nome</label>
-          <input value={nome} onChange={(e) => setNome(e.target.value)} required />
+    <Layout
+      titulo={personagem.nome}
+      trilha={trilha}
+      acoes={
+        <>
+          <button className="secundario" onClick={() => window.print()}>Imprimir</button>
+          {podeEditar && (
+            <button className="primario" onClick={salvar} disabled={salvando || enviandoImagem || !alterado}>
+              {salvando ? "Salvando..." : alterado ? "Salvar" : "Salvo"}
+            </button>
+          )}
+        </>
+      }
+    >
+      <FichaContext.Provider value={contexto}>
+        <div className={`ficha ficha--${modelo.tema}`}>
+          {!podeEditar && (
+            <p className="ficha-aviso">Você está vendo a ficha de {personagem.jogador_nome}. Só o dono pode editar.</p>
+          )}
+          {mensagem && <p className={`mensagem-${mensagem.tipo}`}>{mensagem.texto}</p>}
 
-          <label>Classe</label>
-          <input value={classe} onChange={(e) => setClasse(e.target.value)} />
-
-          <label>Nível</label>
-          <input type="number" min={1} value={nivel} onChange={(e) => setNivel(e.target.value)} />
-
-          {/* NOVO: campo de imagem */}
-          <label>Imagem do personagem (opcional)</label>
-          <input type="file" accept="image/*" onChange={escolherImagem} />
-          {enviandoImagem && <p>Enviando imagem...</p>}
-          {avatarUrl && (
-            <div style={{ marginTop: "0.5rem" }}>
-              <img
-                src={avatarUrl}
-                alt="Avatar do personagem"
-                style={{ width: 96, height: 96, objectFit: "cover", borderRadius: "50%" }}
-              />
-              <div>
-                <button type="button" className="secundario" onClick={() => setAvatarUrl("")}>
-                  Remover imagem
-                </button>
+          <header className="ficha-topo">
+            <div className="ficha-topo__identidade">
+              <Avatar url={avatarUrl} nome={nome || "?"} tamanho={88} />
+              <div className="ficha-topo__nome">
+                <label className="ficha-campo">
+                  <input
+                    className="ficha-topo__input-nome"
+                    value={nome}
+                    onChange={(e) => { setNome(e.target.value); setAlterado(true); }}
+                    readOnly={!podeEditar}
+                    maxLength={80}
+                    aria-label="Nome do personagem"
+                  />
+                  <span className="ficha-campo__rotulo">Nome do personagem · {nomeSistema(personagem.sistema_rpg)}</span>
+                </label>
+                {podeEditar && (
+                  <label className="botao secundario botao-pequeno nao-imprimir">
+                    {enviandoImagem ? "Enviando..." : "Trocar imagem"}
+                    <input type="file" accept="image/*" onChange={escolherImagem} hidden disabled={enviandoImagem} />
+                  </label>
+                )}
               </div>
             </div>
+            <Cabecalho jogador={personagem.jogador_nome} />
+          </header>
+
+          <nav className="ficha-abas nao-imprimir" role="tablist" aria-label="Partes da ficha">
+            {modelo.abas.map((a) => (
+              <button
+                key={a.id}
+                role="tab"
+                aria-selected={abaAtual === a.id}
+                className={`ficha-abas__aba ${abaAtual === a.id ? "ficha-abas__aba--ativa" : ""}`}
+                onClick={() => setAba(a.id)}
+              >
+                {a.rotulo}
+              </button>
+            ))}
+          </nav>
+
+          {/* todas as abas ficam no HTML: na tela só a ativa aparece; na impressão, todas */}
+          {modelo.abas.map(({ id: abaId, rotulo, Componente }) => (
+            <div key={abaId} role="tabpanel" className={`ficha-painel ${abaAtual === abaId ? "ficha-painel--ativo" : ""}`}>
+              <h2 className="ficha-painel__titulo-impressao">{rotulo}</h2>
+              <Componente />
+            </div>
+          ))}
+
+          {podeEditar && (
+            <div className="ficha-rodape nao-imprimir">
+              <button className="secundario" onClick={excluir}>Excluir personagem</button>
+              <button className="primario" onClick={salvar} disabled={salvando || enviandoImagem || !alterado}>
+                {salvando ? "Salvando..." : alterado ? "Salvar alterações" : "Tudo salvo"}
+              </button>
+            </div>
           )}
-
-          {erro && <p style={{ color: "var(--cor-perigo)" }}>{erro}</p>}
-
-          <div style={{ display: "flex", gap: "0.5rem" }}>
-            <button className="primario" type="submit" disabled={salvando || enviandoImagem}>
-              {salvando ? "Salvando..." : "Salvar"}
-            </button>
-            <button type="button" className="secundario" onClick={excluir}>Excluir</button>
-          </div>
-        </form>
-      </div>
+        </div>
+      </FichaContext.Provider>
     </Layout>
   );
 }

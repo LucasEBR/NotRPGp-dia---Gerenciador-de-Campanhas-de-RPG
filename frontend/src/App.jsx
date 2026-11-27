@@ -11,12 +11,15 @@ import { EditarFicha } from "./pages/EditarFicha";
 import { CalendarioConflito } from "./pages/CalendarioConflito";
 import { EntrarCampanha } from "./pages/EntrarCampanha";
 import { NovaSenha } from "./pages/NovaSenha";
+import { NaoEncontrada } from "./pages/NaoEncontrada";
+import { Configuracoes } from "./pages/Configuracoes";
 
 export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/perfil" element={<RotaPrivada><SelecaoPerfil /></RotaPrivada>} />
+      <Route path="/configuracoes" element={<RotaPrivada><Configuracoes /></RotaPrivada>} />
       <Route path="/nova-senha" element={<NovaSenha />} />
       <Route path="/entrar/:token" element={<EntrarCampanha />} />
 
@@ -32,7 +35,7 @@ export default function App() {
       <Route path="/campanhas/:id/editar" element={<RotaPrivada exigePerfil><CriarCampanha /></RotaPrivada>} />
 
       <Route path="/" element={<Navigate to="/perfil" replace />} />
-      <Route path="*" element={<Navigate to="/perfil" replace />} />
+      <Route path="*" element={<NaoEncontrada />} />
     </Routes>
   );
 }

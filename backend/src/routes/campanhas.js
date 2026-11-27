@@ -191,15 +191,14 @@ campanhasRouter.put(
   requireCampaignMaster(),
   validate(editarCampanhaSchema),
   async (req, res) => {
-    const { nome, sistema_rpg, descricao } = req.body;
+    const { nome, descricao } = req.body;
     const { rows } = await query(
       `update campanhas
        set nome = coalesce($1, nome),
-           sistema_rpg = coalesce($2, sistema_rpg),
-           descricao = coalesce($3, descricao)
-       where id = $4
+           descricao = coalesce($2, descricao)
+       where id = $3
        returning *`,
-      [nome ?? null, sistema_rpg ?? null, descricao ?? null, req.params.campanhaId]
+      [nome ?? null, descricao ?? null, req.params.campanhaId]
     );
     res.json(rows[0]);
   }

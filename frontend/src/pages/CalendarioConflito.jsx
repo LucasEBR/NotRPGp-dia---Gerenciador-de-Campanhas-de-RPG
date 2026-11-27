@@ -126,8 +126,13 @@ export function CalendarioConflito() {
   }
 
   return (
-    <Layout>
-      <h2>Calendário de Disponibilidade</h2>
+    <Layout
+      titulo="Agenda e disponibilidade"
+      trilha={[
+        souMestre ? { rotulo: "Minhas campanhas", para: "/mestre" } : { rotulo: "Início", para: "/jogador" },
+        { rotulo: campanha?.nome || "Campanha", para: `/campanhas/${campanhaId}` },
+      ]}
+    >
 
       <div className="cartao">
         <strong>Minha disponibilidade (jogador)</strong>

@@ -1,30 +1,29 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../lib/api";
-import { useAuth } from "../lib/AuthContext"; // NOVO
-import { enviarAvatar } from "../lib/avatar"; // NOVO
+import { useAuth } from "../lib/AuthContext";
+import { enviarAvatar } from "../lib/avatar";
+import { nomeSistema } from "../lib/sistemas";
 import { Layout } from "../components/Layout";
-
-const SISTEMAS = [
-  { valor: "dnd5e", rotulo: "D&D 5e" },
-  { valor: "tormenta20", rotulo: "Tormenta20 Jogo do Ano" },
-  { valor: "ordem_paranormal", rotulo: "Ordem Paranormal RPG" },
-];
+import { Avatar } from "../components/Avatar";
 
 export function CriarFicha() {
   const [params] = useSearchParams();
   const campanhaId = params.get("campanha_id");
-  const { usuario } = useAuth(); // NOVO
-  const [nome, setNome] = useState("");
-  const [sistema, setSistema] = useState(SISTEMAS[0].valor);
-  const [classe, setClasse] = useState("");
-  const [nivel, setNivel] = useState(1);
-  const [avatarUrl, setAvatarUrl] = useState(""); // NOVO
-  const [enviandoImagem, setEnviandoImagem] = useState(false); // NOVO
-  const [erro, setErro] = useState(null);
+  const { usuario } = useAuth();
   const navigate = useNavigate();
+  const [campanha, setCampanha] = useState(null);
+  const [nome, setNome] = useState("");
+  const [avatarUrl, setAvatarUrl] = useState("");
+  const [enviandoImagem, setEnviandoImagem] = useState(false);
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState(null);
 
-  // NOVO: envia a imagem escolhida para o Supabase Storage
+  useEffect(() => {
+    if (!campanhaId) return setErro("Acesse esta tela a partir de uma campanha.");
+    api.get(`/campanhas/${campanhaId}`).then(setCampanha).catch((e) => setErro(e.message));
+  }, [campanhaId]);
+
   async function escolherImagem(e) {
     const arquivo = e.target.files?.[0];
     if (!arquivo) return;
@@ -44,57 +43,49 @@ export function CriarFicha() {
   async function enviar(e) {
     e.preventDefault();
     setErro(null);
-    if (!campanhaId) return setErro("Acesse esta tela a partir de uma campanha.");
+    if (!nome.trim()) return setErro("Dê um nome ao personagem.");
+    setSalvando(true);
     try {
       const personagem = await api.post("/personagens", {
         campanha_id: campanhaId,
-        nome,
-        sistema_rpg: sistema,
-        ficha: { classe, nivel: Number(nivel) },
-        avatar_url: avatarUrl || null, // NOVO
+        nome: nome.trim(),
+        avatar_url: avatarUrl || null,
       });
       navigate(`/personagens/${personagem.id}`);
     } catch (e) {
       setErro(e.message);
+      setSalvando(false);
     }
   }
 
   return (
-    <Layout>
-      <div className="cartao" style={{ maxWidth: 480 }}>
-        <h2>Criar Ficha de Personagem</h2>
-        <form onSubmit={enviar}>
-          <label>Nome do personagem</label>
-          <input value={nome} onChange={(e) => setNome(e.target.value)} required />
+    <Layout
+      titulo="Nova ficha de personagem"
+      trilha={campanhaId ? [{ rotulo: campanha?.nome || "Campanha", para: `/campanhas/${campanhaId}` }] : []}
+    >
+      <div className="cartao" style={{ maxWidth: 560 }}>
+        {campanha && (
+          <p className="cartao__texto">
+            Sistema da campanha: <span className="etiqueta">{nomeSistema(campanha.sistema_rpg)}</span>
+            <br />
+            Só o nome é obrigatório agora. O resto da ficha você preenche na próxima tela.
+          </p>
+        )}
+        <form onSubmit={enviar} style={{ marginTop: "1rem" }}>
+          <div className="form-perfil__foto">
+            <Avatar url={avatarUrl} nome={nome || "?"} tamanho={80} />
+            <label className="botao secundario botao-pequeno">
+              {enviandoImagem ? "Enviando..." : avatarUrl ? "Trocar imagem" : "Escolher imagem (opcional)"}
+              <input type="file" accept="image/*" onChange={escolherImagem} hidden disabled={enviandoImagem} />
+            </label>
+          </div>
 
-          <label>Sistema de RPG</label>
-          <select value={sistema} onChange={(e) => setSistema(e.target.value)}>
-            {SISTEMAS.map((s) => (
-              <option key={s.valor} value={s.valor}>{s.rotulo}</option>
-            ))}
-          </select>
+          <label htmlFor="nome-personagem">Nome do personagem</label>
+          <input id="nome-personagem" value={nome} onChange={(e) => setNome(e.target.value)} maxLength={80} required />
 
-          <label>Classe</label>
-          <input value={classe} onChange={(e) => setClasse(e.target.value)} />
-
-          <label>Nível</label>
-          <input type="number" min={1} value={nivel} onChange={(e) => setNivel(e.target.value)} />
-
-          {/* NOVO: campo de imagem */}
-          <label>Imagem do personagem (opcional)</label>
-          <input type="file" accept="image/*" onChange={escolherImagem} />
-          {enviandoImagem && <p>Enviando imagem...</p>}
-          {avatarUrl && (
-            <img
-              src={avatarUrl}
-              alt="Avatar do personagem"
-              style={{ width: 96, height: 96, objectFit: "cover", borderRadius: "50%", marginTop: "0.5rem" }}
-            />
-          )}
-
-          {erro && <p style={{ color: "var(--cor-perigo)" }}>{erro}</p>}
-          <button className="primario" type="submit" disabled={enviandoImagem}>
-            Criar personagem
+          {erro && <p className="mensagem-erro">{erro}</p>}
+          <button className="primario" type="submit" disabled={!campanha || salvando || enviandoImagem}>
+            {salvando ? "Criando..." : "Criar e abrir ficha"}
           </button>
         </form>
       </div>

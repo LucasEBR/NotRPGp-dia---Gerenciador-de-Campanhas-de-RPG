@@ -49,9 +49,7 @@ export function EntrarCampanha() {
           <>
             <h2>Não foi possível entrar</h2>
             <p style={{ color: "var(--cor-perigo)" }}>{erro}</p>
-            <Link to="/">
-              <button className="secundario">Ir para o início</button>
-            </Link>
+            <Link to="/" className="botao secundario">Ir para o início</Link>
           </>
         ) : (
           <>

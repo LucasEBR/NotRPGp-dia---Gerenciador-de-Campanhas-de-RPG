@@ -7,6 +7,7 @@ import { requireAuth } from "./middleware/auth.js";
 import { personagensRouter } from "./routes/personagens.js";
 import { campanhasRouter } from "./routes/campanhas.js";
 import { sessoesRouter } from "./routes/sessoes.js";
+import { usuariosRouter } from "./routes/usuarios.js";
 
 const app = express();
 
@@ -20,6 +21,7 @@ app.get("/health", (_req, res) => res.json({ status: "ok" }));
 app.use("/api", requireAuth);
 app.use("/api/campanhas", campanhasRouter);
 app.use("/api/personagens", personagensRouter);
+app.use("/api/usuarios", usuariosRouter);
 app.use("/api/campanhas", sessoesRouter); // /api/campanhas/:campanhaId/sessoes e /disponibilidade
 
 // handler de erro genérico — nunca deixa stacktrace vazar pro cliente

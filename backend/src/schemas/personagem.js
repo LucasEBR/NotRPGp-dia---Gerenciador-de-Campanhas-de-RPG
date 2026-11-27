@@ -2,13 +2,17 @@ import { z } from "zod";
 
 export const SISTEMAS_RPG = ["dnd5e", "tormenta20", "ordem_paranormal"];
 
+// A ficha é um objeto plano { "campo": valor }. O modelo de cada sistema fica no frontend;
+// aqui só garantimos o formato e um tamanho razoável.
+const fichaSchema = z
+  .record(z.union([z.string().max(5000), z.number(), z.boolean(), z.null()]))
+  .refine((f) => Object.keys(f).length <= 1500, "Ficha com campos demais.");
+
+// O sistema NÃO vem do cliente: o personagem herda o sistema da campanha.
 export const criarPersonagemSchema = z.object({
   campanha_id: z.string().uuid({ message: "campanha_id inválido." }),
-  nome: z.string().min(1, "Nome é obrigatório.").max(80),
-  sistema_rpg: z.enum(SISTEMAS_RPG, {
-    errorMap: () => ({ message: `sistema_rpg deve ser um de: ${SISTEMAS_RPG.join(", ")}` }),
-  }),
-  ficha: z.record(z.any()).default({}),
+  nome: z.string().trim().min(1, "Nome é obrigatório.").max(80),
+  ficha: fichaSchema.default({}),
   avatar_url: z.string().url().optional().nullable(),
 });
 

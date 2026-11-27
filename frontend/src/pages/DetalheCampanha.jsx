@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
-import { api } from "../lib/api";
+import { api, baixarCsv } from "../lib/api";
 import { useAuth } from "../lib/AuthContext";
 import { Layout } from "../components/Layout";
 

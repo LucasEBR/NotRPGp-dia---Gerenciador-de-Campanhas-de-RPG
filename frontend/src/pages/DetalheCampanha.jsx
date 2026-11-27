@@ -123,9 +123,44 @@ export function DetalheCampanha() {
           <button className="secundario" onClick={() => recarregarPersonagens(1)}>Filtrar</button>
         </div>
 
+        {/* NOVO: cada linha mostra o avatar do personagem */}
         {personagens.map((p) => (
-          <div key={p.id} style={{ padding: "0.5rem 0", borderTop: "1px solid #332f45" }}>
-            {p.nome} <span style={{ color: "var(--cor-texto-fraco)" }}>— {p.jogador_nome}</span>
+          <div
+            key={p.id}
+            style={{
+              padding: "0.5rem 0",
+              borderTop: "1px solid #332f45",
+              display: "flex",
+              alignItems: "center",
+              gap: "0.75rem",
+            }}
+          >
+            {p.avatar_url ? (
+              <img
+                src={p.avatar_url}
+                alt={`Avatar de ${p.nome}`}
+                style={{ width: 36, height: 36, borderRadius: "50%", objectFit: "cover", flexShrink: 0 }}
+              />
+            ) : (
+              <div
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: "50%",
+                  background: "#332f45",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  fontWeight: 700,
+                  flexShrink: 0,
+                }}
+              >
+                {p.nome.charAt(0).toUpperCase()}
+              </div>
+            )}
+            <span>
+              {p.nome} <span style={{ color: "var(--cor-texto-fraco)" }}>— {p.jogador_nome}</span>
+            </span>
           </div>
         ))}
         {personagens.length === 0 && (

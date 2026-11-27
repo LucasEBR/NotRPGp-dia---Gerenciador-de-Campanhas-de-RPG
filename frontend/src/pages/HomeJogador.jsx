@@ -66,11 +66,37 @@ export function HomeJogador() {
 
       {personagens.map((p) => (
         <Link key={p.id} to={`/personagens/${p.id}`} style={{ textDecoration: "none", color: "inherit" }}>
-          <div className="cartao">
-            <strong>{p.nome}</strong>
-            <p style={{ color: "var(--cor-texto-fraco)", margin: "0.25rem 0 0" }}>
-              Sistema: {p.sistema_rpg}
-            </p>
+          {/* NOVO: cartão em linha, com o avatar à esquerda */}
+          <div className="cartao" style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+            {p.avatar_url ? (
+              <img
+                src={p.avatar_url}
+                alt={`Avatar de ${p.nome}`}
+                style={{ width: 48, height: 48, borderRadius: "50%", objectFit: "cover", flexShrink: 0 }}
+              />
+            ) : (
+              <div
+                style={{
+                  width: 48,
+                  height: 48,
+                  borderRadius: "50%",
+                  background: "#332f45",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  fontWeight: 700,
+                  flexShrink: 0,
+                }}
+              >
+                {p.nome.charAt(0).toUpperCase()}
+              </div>
+            )}
+            <div>
+              <strong>{p.nome}</strong>
+              <p style={{ color: "var(--cor-texto-fraco)", margin: "0.25rem 0 0" }}>
+                Sistema: {p.sistema_rpg}
+              </p>
+            </div>
           </div>
         </Link>
       ))}

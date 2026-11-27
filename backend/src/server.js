@@ -24,8 +24,23 @@ app.use("/api/personagens", personagensRouter);
 app.use("/api/usuarios", usuariosRouter);
 app.use("/api/campanhas", sessoesRouter); // /api/campanhas/:campanhaId/sessoes e /disponibilidade
 
+// rota de API inexistente — responde JSON, nunca o HTML padrão do Express
+app.use("/api", (_req, res) => {
+  res.status(404).json({ error: "Endpoint não encontrado." });
+});
+
 // handler de erro genérico — nunca deixa stacktrace vazar pro cliente
 app.use((err, _req, res, _next) => {
+  // body malformado: o express.json() lança SyntaxError antes de chegar nas rotas
+  if (err instanceof SyntaxError && err.status === 400 && "body" in err) {
+    return res.status(400).json({ error: "JSON inválido no corpo da requisição." });
+  }
+
+  // payload acima do limite configurado no express.json()
+  if (err.type === "entity.too.large") {
+    return res.status(413).json({ error: "Corpo da requisição grande demais." });
+  }
+
   console.error(err);
   res.status(500).json({ error: "Erro interno do servidor." });
 });

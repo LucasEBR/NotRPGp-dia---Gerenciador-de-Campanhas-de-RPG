@@ -25,6 +25,8 @@ export function EditarFicha() {
   const { usuario, perfil } = useAuth();
 
   const [personagem, setPersonagem] = useState(null);
+  const [jogadores, setJogadores] = useState([]);
+  const [trocandoDono, setTrocandoDono] = useState(false);
   const [valores, setValores] = useState({});
   const [nome, setNome] = useState("");
   const [avatarUrl, setAvatarUrl] = useState(null);
@@ -34,6 +36,9 @@ export function EditarFicha() {
   const [enviandoImagem, setEnviandoImagem] = useState(false);
   const [mensagem, setMensagem] = useState(null); // { tipo, texto }
   const [erro, setErro] = useState(null);
+
+  // o mestre da campanha não edita a ficha, mas pode reatribuí-la a outro jogador
+  const souMestre = personagem?.mestre_id === usuario?.id;
 
   useEffect(() => {
     api
@@ -46,6 +51,15 @@ export function EditarFicha() {
       })
       .catch((e) => setErro(e.message));
   }, [id]);
+
+  // a lista de donos possíveis só interessa ao mestre da campanha
+  useEffect(() => {
+    if (!souMestre || !personagem?.campanha_id) return;
+    api
+      .get(`/campanhas/${personagem.campanha_id}/jogadores`)
+      .then(setJogadores)
+      .catch(() => setJogadores([]));
+  }, [souMestre, personagem?.campanha_id]);
 
   // avisa antes de fechar a aba com alterações não salvas
   useEffect(() => {
@@ -85,6 +99,24 @@ export function EditarFicha() {
         {erro ? <p className="mensagem-erro">{erro}</p> : <Carregando />}
       </Layout>
     );
+  }
+
+  /** Mestre reatribui a ficha a outro jogador da campanha. */
+  async function trocarDono(novoDonoId) {
+    if (novoDonoId === personagem.jogador_id) return;
+    setTrocandoDono(true);
+    setMensagem(null);
+    try {
+      await api.put(`/personagens/${id}/dono`, { jogador_id: novoDonoId });
+      // recarrega: mudar o dono muda também quem pode editar
+      const atualizado = await api.get(`/personagens/${id}`);
+      setPersonagem(atualizado);
+      setMensagem({ tipo: "sucesso", texto: "Dono da ficha atualizado." });
+    } catch (e) {
+      setMensagem({ tipo: "erro", texto: e.message });
+    } finally {
+      setTrocandoDono(false);
+    }
   }
 
   async function escolherImagem(e) {
@@ -151,6 +183,26 @@ export function EditarFicha() {
         <div className={`ficha ficha--${modelo.tema}`}>
           {!podeEditar && (
             <p className="ficha-aviso">Você está vendo a ficha de {personagem.jogador_nome}. Só o dono pode editar.</p>
+          )}
+
+          {souMestre && (
+            <div className="ficha-aviso" style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
+              <label htmlFor="trocar-dono" style={{ margin: 0 }}>Dono da ficha:</label>
+              <select
+                id="trocar-dono"
+                value={personagem.jogador_id}
+                disabled={trocandoDono}
+                onChange={(e) => trocarDono(e.target.value)}
+                style={{ margin: 0, width: "auto" }}
+              >
+                {jogadores.map((j) => (
+                  <option key={j.id} value={j.id}>
+                    {j.id === usuario.id ? `${j.nome} (você)` : j.nome}
+                  </option>
+                ))}
+              </select>
+              {trocandoDono && <span className="texto-fraco">Salvando...</span>}
+            </div>
           )}
           {mensagem && <p className={`mensagem-${mensagem.tipo}`}>{mensagem.texto}</p>}
 

@@ -1,8 +1,9 @@
 import { Router } from "express";
 import { nanoid } from "nanoid";
 import QRCode from "qrcode";
-import { query } from "../lib/db.js";
+import { query, pool } from "../lib/db.js";
 import { validate } from "../middleware/validate.js";
+import { comResumo, resumoFicha } from "../lib/ficha.js";
 import { requireCampaignMaster, requireCampaignMember } from "../middleware/auth.js";
 import {
   criarCampanhaSchema,
@@ -158,13 +159,86 @@ campanhasRouter.get(
       [req.params.campanhaId, filtro]
     );
 
-    res.json({ dados: dados.rows, pagina: page, pageSize, total: total.rows[0].total });
+    res.json({ dados: dados.rows.map(comResumo), pagina: page, pageSize, total: total.rows[0].total });
+  }
+);
+
+// Jogadores da campanha (mestre incluído), com quantas fichas cada um tem nela.
+// Qualquer membro pode consultar: a lista aparece na tela da campanha.
+campanhasRouter.get(
+  "/:campanhaId/jogadores",
+  requireCampaignMember(),
+  async (req, res) => {
+    const { rows } = await query(
+      `select u.id, u.nome, u.email, u.avatar_url,
+              (c.mestre_id = u.id) as eh_mestre,
+              (select count(*)::int from personagens p
+                where p.campanha_id = c.id and p.jogador_id = u.id) as total_fichas
+       from campanhas c
+       join usuarios u
+         on u.id = c.mestre_id
+         or u.id in (select cj.jogador_id from campanha_jogadores cj where cj.campanha_id = c.id)
+       where c.id = $1
+       order by (c.mestre_id = u.id) desc, u.nome`,
+      [req.params.campanhaId]
+    );
+    res.json(rows);
+  }
+);
+
+// Remover um jogador da campanha — só o mestre.
+// As fichas dele nesta campanha passam para o mestre, para não perder nada.
+campanhasRouter.delete(
+  "/:campanhaId/jogadores/:jogadorId",
+  requireCampaignMaster(),
+  async (req, res) => {
+    const { campanhaId, jogadorId } = req.params;
+
+    const { rows: campanha } = await query(
+      "select mestre_id from campanhas where id = $1",
+      [campanhaId]
+    );
+    if (campanha[0].mestre_id === jogadorId) {
+      return res
+        .status(400)
+        .json({ error: "O mestre não pode ser removido da própria campanha." });
+    }
+
+    const client = await pool.connect();
+    try {
+      await client.query("begin");
+      const transferidas = await client.query(
+        `update personagens set jogador_id = $1, atualizado_em = now()
+         where campanha_id = $2 and jogador_id = $3`,
+        [campanha[0].mestre_id, campanhaId, jogadorId]
+      );
+      // a disponibilidade dele nesta campanha deixa de fazer sentido
+      await client.query(
+        "delete from disponibilidades where campanha_id = $1 and usuario_id = $2",
+        [campanhaId, jogadorId]
+      );
+      const saiu = await client.query(
+        "delete from campanha_jogadores where campanha_id = $1 and jogador_id = $2",
+        [campanhaId, jogadorId]
+      );
+      await client.query("commit");
+
+      if (saiu.rowCount === 0) {
+        return res.status(404).json({ error: "Jogador não está nesta campanha." });
+      }
+      res.json({ fichas_transferidas: transferidas.rowCount });
+    } catch (err) {
+      await client.query("rollback");
+      throw err;
+    } finally {
+      client.release();
+    }
   }
 );
 
 campanhasRouter.get('/:campanhaId/relatorio', requireCampaignMaster(), async (req, res) => {
   const { rows } = await query(
-    `select p.nome as personagem, u.nome as jogador, p.sistema_rpg,
+    `select p.nome as personagem, u.nome as jogador, p.sistema_rpg, p.ficha,
             to_char(p.criado_em, 'DD/MM/YYYY') as criado_em
      from personagens p
      join usuarios u on u.id = p.jogador_id
@@ -174,11 +248,23 @@ campanhasRouter.get('/:campanhaId/relatorio', requireCampaignMaster(), async (re
   );
 
   const campo = (v) => '"' + String(v ?? '').replaceAll('"', '""') + '"';
-  const linhas = rows.map((r) =>
-    [r.personagem, r.jogador, r.sistema_rpg, r.criado_em].map(campo).join(';')
-  );
+  const linhas = rows.map((r) => {
+    // cada sistema nomeia esses campos de um jeito; resumoFicha resolve isso
+    const { raca, classe, nivel } = resumoFicha(r.sistema_rpg, r.ficha);
+    return [
+      r.personagem,
+      r.jogador,
+      r.sistema_rpg,
+      raca?.valor ?? '',
+      classe?.valor ?? '',
+      nivel?.valor ?? '',
+      r.criado_em,
+    ]
+      .map(campo)
+      .join(';');
+  });
   // BOM + separador ponto e vírgula: o Excel em português abre com acentos corretos
-  const csv = '\uFEFF' + ['Personagem;Jogador;Sistema;Criado em', ...linhas].join('\r\n');
+  const csv = '\uFEFF' + ['Personagem;Jogador;Sistema;Raça/Origem;Classe;Nível/NEX;Criado em', ...linhas].join('\r\n');
 
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', 'attachment; filename=relatorio-campanha.csv');

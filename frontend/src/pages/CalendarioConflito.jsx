@@ -5,7 +5,8 @@ import { useAuth } from "../lib/AuthContext";
 import { Layout } from "../components/Layout";
 
 const DIAS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
-const FAIXA_PADRAO = { hora_inicio: "19:00", hora_fim: "23:00" };
+const DIA_INTEIRO = { hora_inicio: "00:00", hora_fim: "23:59" };
+const FAIXA_NOVA = { dia_semana: 1, data: null, hora_inicio: "19:00", hora_fim: "23:00" };
 
 // "2026-11-20" -> "20/11/2026"
 function formatarData(iso) {
@@ -13,32 +14,38 @@ function formatarData(iso) {
   return `${dia}/${mes}/${ano}`;
 }
 
+const hhmm = (h) => String(h).slice(0, 5);
+const emMinutos = (h) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
+
 export function CalendarioConflito() {
   const { id: campanhaId } = useParams();
   const { usuario } = useAuth();
   const [campanha, setCampanha] = useState(null);
-  const [disponibilidade, setDisponibilidade] = useState([]); // marcações do próprio jogador
-  const [todasDisponibilidades, setTodasDisponibilidades] = useState([]); // visão do mestre
+  const [faixas, setFaixas] = useState([]); // indisponibilidades do próprio jogador
+  const [todasDisponibilidades, setTodasDisponibilidades] = useState([]);
   const [sessoes, setSessoes] = useState([]);
-  const [remarcandoId, setRemarcandoId] = useState(null); // id da sessão que está sendo remarcada
+  const [remarcandoId, setRemarcandoId] = useState(null);
   const [data, setData] = useState("");
+  const [horaInicio, setHoraInicio] = useState("19:00");
+  const [horaFim, setHoraFim] = useState("23:00");
+  const [sugestoes, setSugestoes] = useState(null);
   const [conflito, setConflito] = useState(null);
   const [mensagem, setMensagem] = useState(null);
+  const [erro, setErro] = useState(null);
 
   const souMestre = campanha?.mestre_id === usuario?.id;
 
   function carregarDisponibilidades() {
     api.get(`/campanhas/${campanhaId}/disponibilidade`).then((lista) => {
       setTodasDisponibilidades(lista);
-      // preenche "Minha disponibilidade" com o que este jogador já tinha salvo
-      setDisponibilidade(
+      setFaixas(
         lista
           .filter((d) => d.usuario_id === usuario?.id)
           .map((d) => ({
-            dia_semana: d.dia_semana,
-            hora_inicio: d.hora_inicio,
-            hora_fim: d.hora_fim,
-            disponivel: d.disponivel,
+            dia_semana: d.data ? null : d.dia_semana,
+            data: d.data ?? null,
+            hora_inicio: hhmm(d.hora_inicio),
+            hora_fim: hhmm(d.hora_fim),
           }))
       );
     });
@@ -49,24 +56,70 @@ export function CalendarioConflito() {
   }
 
   useEffect(() => {
-    api.get(`/campanhas/${campanhaId}`).then(setCampanha);
+    api.get(`/campanhas/${campanhaId}`).then(setCampanha).catch((e) => setErro(e.message));
     carregarDisponibilidades();
     carregarSessoes();
   }, [campanhaId]);
 
-  function alternarDia(diaIndex) {
-    setDisponibilidade((atual) => {
-      const existe = atual.find((d) => d.dia_semana === diaIndex);
-      if (existe) return atual.filter((d) => d.dia_semana !== diaIndex);
-      return [...atual, { dia_semana: diaIndex, ...FAIXA_PADRAO, disponivel: false }];
-    });
+  // ---------- disponibilidade do jogador ----------
+
+  function adicionarFaixa(base = FAIXA_NOVA) {
+    setFaixas((atual) => [...atual, { ...base }]);
+    setMensagem(null);
+  }
+
+  function alterarFaixa(indice, mudanca) {
+    setFaixas((atual) => atual.map((f, i) => (i === indice ? { ...f, ...mudanca } : f)));
+  }
+
+  function removerFaixa(indice) {
+    setFaixas((atual) => atual.filter((_, i) => i !== indice));
+  }
+
+  // alterna entre faixa recorrente (dia da semana) e data pontual
+  function alternarTipo(indice, usarData) {
+    alterarFaixa(
+      indice,
+      usarData
+        ? { dia_semana: null, data: new Date().toISOString().slice(0, 10) }
+        : { dia_semana: 1, data: null }
+    );
   }
 
   async function salvarDisponibilidade() {
+    setMensagem(null);
+    if (faixas.some((f) => f.hora_fim <= f.hora_inicio)) {
+      setMensagem("Há uma faixa com a hora final antes da inicial.");
+      return;
+    }
     try {
-      await api.put(`/campanhas/${campanhaId}/disponibilidade`, { itens: disponibilidade });
-      setMensagem("Disponibilidade salva! Por padrão todo o resto da semana segue disponível.");
+      await api.put(`/campanhas/${campanhaId}/disponibilidade`, {
+        itens: faixas.map((f) => ({
+          dia_semana: f.data ? null : f.dia_semana,
+          data: f.data || null,
+          hora_inicio: f.hora_inicio,
+          hora_fim: f.hora_fim,
+          disponivel: false,
+        })),
+      });
+      setMensagem("Disponibilidade salva. Todo horário não listado segue disponível.");
       carregarDisponibilidades();
+    } catch (e) {
+      setMensagem(e.message);
+    }
+  }
+
+  // ---------- sessões (mestre) ----------
+
+  async function buscarSugestoes() {
+    setSugestoes(null);
+    setMensagem(null);
+    if (!data) return setMensagem("Escolha uma data primeiro.");
+    const duracao = Math.max(emMinutos(horaFim) - emMinutos(horaInicio), 30);
+    try {
+      setSugestoes(
+        await api.get(`/campanhas/${campanhaId}/sugestoes?data=${data}&duracao=${duracao}`)
+      );
     } catch (e) {
       setMensagem(e.message);
     }
@@ -75,35 +128,30 @@ export function CalendarioConflito() {
   async function marcarSessao(forcar = false) {
     setConflito(null);
     setMensagem(null);
-    const corpo = {
-      data,
-      hora_inicio: FAIXA_PADRAO.hora_inicio,
-      hora_fim: FAIXA_PADRAO.hora_fim,
-      forcar_com_conflito: forcar,
-    };
+    const corpo = { data, hora_inicio: horaInicio, hora_fim: horaFim, forcar_com_conflito: forcar };
     try {
       if (remarcandoId) {
         await api.put(`/campanhas/${campanhaId}/sessoes/${remarcandoId}`, corpo);
         setMensagem("Sessão remarcada com sucesso!");
       } else {
         await api.post(`/campanhas/${campanhaId}/sessoes`, corpo);
-        setMensagem("Sessão marcada com sucesso! Jogadores foram notificados por e-mail.");
+        setMensagem("Sessão marcada! Os jogadores foram notificados por e-mail.");
       }
       setRemarcandoId(null);
       setData("");
+      setSugestoes(null);
       carregarSessoes();
     } catch (e) {
-      if (e.status === 409) {
-        setConflito(e.body);
-      } else {
-        setMensagem(e.message);
-      }
+      if (e.status === 409) setConflito(e.body);
+      else setMensagem(e.message);
     }
   }
 
   function iniciarRemarcacao(sessao) {
     setRemarcandoId(sessao.id);
-    setData(sessao.data); // vem como "AAAA-MM-DD", formato do <input type="date">
+    setData(sessao.data);
+    setHoraInicio(hhmm(sessao.hora_inicio));
+    setHoraFim(hhmm(sessao.hora_fim));
     setConflito(null);
     setMensagem(null);
   }
@@ -129,49 +177,175 @@ export function CalendarioConflito() {
     <Layout
       titulo="Agenda e disponibilidade"
       trilha={[
-        souMestre ? { rotulo: "Minhas campanhas", para: "/mestre" } : { rotulo: "Início", para: "/jogador" },
+        souMestre
+          ? { rotulo: "Minhas campanhas", para: "/mestre" }
+          : { rotulo: "Início", para: "/jogador" },
         { rotulo: campanha?.nome || "Campanha", para: `/campanhas/${campanhaId}` },
       ]}
     >
+      {erro && <p className="mensagem-erro">{erro}</p>}
 
       <div className="cartao">
-        <strong>Minha disponibilidade (jogador)</strong>
-        <p style={{ color: "var(--cor-texto-fraco)" }}>
-          Por padrão tudo está disponível. Clique nos dias em que você NÃO pode jogar no horário {FAIXA_PADRAO.hora_inicio}–{FAIXA_PADRAO.hora_fim}.
+        <strong>Quando eu NÃO posso jogar</strong>
+        <p className="texto-fraco">
+          Por padrão você está disponível. Acrescente só os horários em que não pode — toda
+          semana, num dia fixo, ou apenas numa data específica.
         </p>
-        <div className="grade-opcoes">
-          {DIAS.map((dia, i) => {
-            const marcado = disponibilidade.some((d) => d.dia_semana === i);
+
+        {faixas.length === 0 && (
+          <p className="texto-fraco">Nenhuma restrição: você está disponível a qualquer hora.</p>
+        )}
+
+        <div className="faixas">
+          {faixas.map((f, i) => {
+            const porData = f.data !== null && f.data !== undefined;
             return (
-              <button
-                key={dia}
-                className={marcado ? "primario" : "secundario"}
-                onClick={() => alternarDia(i)}
-                type="button"
-              >
-                {dia}
-              </button>
+              <div key={i} className="faixa">
+                <select
+                  value={porData ? "data" : "semana"}
+                  onChange={(e) => alternarTipo(i, e.target.value === "data")}
+                  aria-label="Tipo de restrição"
+                >
+                  <option value="semana">Toda semana</option>
+                  <option value="data">Só na data</option>
+                </select>
+
+                {porData ? (
+                  <input
+                    type="date"
+                    value={f.data}
+                    onChange={(e) => alterarFaixa(i, { data: e.target.value })}
+                    aria-label="Data indisponível"
+                  />
+                ) : (
+                  <select
+                    value={f.dia_semana}
+                    onChange={(e) => alterarFaixa(i, { dia_semana: Number(e.target.value) })}
+                    aria-label="Dia da semana"
+                  >
+                    {DIAS.map((dia, idx) => (
+                      <option key={dia} value={idx}>
+                        {dia}
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                <input
+                  type="time"
+                  value={f.hora_inicio}
+                  onChange={(e) => alterarFaixa(i, { hora_inicio: e.target.value })}
+                  aria-label="A partir de"
+                />
+                <span className="texto-fraco">até</span>
+                <input
+                  type="time"
+                  value={f.hora_fim}
+                  onChange={(e) => alterarFaixa(i, { hora_fim: e.target.value })}
+                  aria-label="Até"
+                />
+                <button
+                  type="button"
+                  className="secundario botao-pequeno"
+                  onClick={() => removerFaixa(i)}
+                >
+                  Remover
+                </button>
+              </div>
             );
           })}
         </div>
-        <button className="primario" style={{ marginTop: "0.75rem" }} onClick={salvarDisponibilidade}>
-          Salvar disponibilidade
-        </button>
+
+        <div className="faixas__acoes">
+          <button type="button" className="secundario" onClick={() => adicionarFaixa()}>
+            + Adicionar faixa
+          </button>
+          <button
+            type="button"
+            className="secundario"
+            onClick={() => adicionarFaixa({ dia_semana: 1, data: null, ...DIA_INTEIRO })}
+          >
+            + Dia inteiro
+          </button>
+          <button type="button" className="primario" onClick={salvarDisponibilidade}>
+            Salvar disponibilidade
+          </button>
+        </div>
       </div>
 
       {souMestre && (
         <div className="cartao">
-          <strong>{remarcandoId ? "Remarcar sessão (mestre)" : "Marcar sessão (mestre)"}</strong>
-          <label>Data</label>
-          <input type="date" value={data} onChange={(e) => setData(e.target.value)} />
-          <div style={{ display: "flex", gap: "0.5rem" }}>
-            <button className="primario" onClick={() => marcarSessao(false)}>
+          <strong>{remarcandoId ? "Remarcar sessão" : "Marcar sessão"}</strong>
+
+          <div className="faixa" style={{ marginTop: "0.5rem" }}>
+            <input
+              type="date"
+              value={data}
+              onChange={(e) => {
+                setData(e.target.value);
+                setSugestoes(null);
+              }}
+              aria-label="Data da sessão"
+            />
+            <input
+              type="time"
+              value={horaInicio}
+              onChange={(e) => setHoraInicio(e.target.value)}
+              aria-label="Hora de início"
+            />
+            <span className="texto-fraco">até</span>
+            <input
+              type="time"
+              value={horaFim}
+              onChange={(e) => setHoraFim(e.target.value)}
+              aria-label="Hora de término"
+            />
+          </div>
+
+          <div className="faixas__acoes">
+            <button className="primario" onClick={() => marcarSessao(false)} disabled={!data}>
               {remarcandoId ? "Salvar nova data" : "Marcar sessão"}
             </button>
+            <button className="secundario" onClick={buscarSugestoes} disabled={!data}>
+              Ver horários livres
+            </button>
             {remarcandoId && (
-              <button className="secundario" onClick={cancelarRemarcacao}>Cancelar</button>
+              <button className="secundario" onClick={cancelarRemarcacao}>
+                Cancelar
+              </button>
             )}
           </div>
+
+          {sugestoes && (
+            <div style={{ marginTop: "0.75rem" }}>
+              {sugestoes.length === 0 ? (
+                <p className="texto-fraco">
+                  Nenhuma faixa dessa duração está livre para todos em {formatarData(data)}.
+                </p>
+              ) : (
+                <>
+                  <p className="texto-fraco">
+                    Faixas sem conflito em {formatarData(data)} — clique para usar:
+                  </p>
+                  <div className="faixas__acoes">
+                    {sugestoes.map((s) => (
+                      <button
+                        key={`${s.hora_inicio}-${s.hora_fim}`}
+                        type="button"
+                        className="secundario botao-pequeno"
+                        onClick={() => {
+                          setHoraInicio(s.hora_inicio);
+                          setHoraFim(s.hora_fim);
+                        }}
+                      >
+                        {s.hora_inicio}–{s.hora_fim}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
 
           {conflito && (
             <div className="aviso-conflito" style={{ marginTop: "0.75rem" }}>
@@ -188,34 +362,25 @@ export function CalendarioConflito() {
         </div>
       )}
 
-      {mensagem && <p style={{ color: "var(--cor-sucesso)" }}>{mensagem}</p>}
+      {mensagem && <p className="mensagem-sucesso">{mensagem}</p>}
 
       <div className="cartao">
         <strong>Sessões marcadas</strong>
-        {sessoes.length === 0 && (
-          <p style={{ color: "var(--cor-texto-fraco)" }}>Nenhuma sessão marcada ainda.</p>
-        )}
+        {sessoes.length === 0 && <p className="texto-fraco">Nenhuma sessão marcada ainda.</p>}
         {sessoes.map((s) => (
-          <div
-            key={s.id}
-            style={{
-              padding: "0.5rem 0",
-              borderTop: "1px solid #332f45",
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              gap: "0.5rem",
-              flexWrap: "wrap",
-            }}
-          >
+          <div key={s.id} className="linha-sessao">
             <span>
-              {formatarData(s.data)} · {String(s.hora_inicio).slice(0, 5)}–{String(s.hora_fim).slice(0, 5)}
+              {formatarData(s.data)} · {hhmm(s.hora_inicio)}–{hhmm(s.hora_fim)}
               {s.marcada_com_conflito ? " · ⚠ com conflito" : ""}
             </span>
             {souMestre && (
               <span style={{ display: "flex", gap: "0.5rem" }}>
-                <button className="secundario" onClick={() => iniciarRemarcacao(s)}>Remarcar</button>
-                <button className="secundario" onClick={() => excluirSessao(s)}>Excluir</button>
+                <button className="secundario botao-pequeno" onClick={() => iniciarRemarcacao(s)}>
+                  Remarcar
+                </button>
+                <button className="secundario botao-pequeno" onClick={() => excluirSessao(s)}>
+                  Excluir
+                </button>
               </span>
             )}
           </div>
@@ -223,13 +388,19 @@ export function CalendarioConflito() {
       </div>
 
       <div className="cartao">
-        <strong>Disponibilidade de todos os jogadores</strong>
+        <strong>Indisponibilidade de todos</strong>
         {todasDisponibilidades.length === 0 && (
-          <p style={{ color: "var(--cor-texto-fraco)" }}>Ninguém marcou indisponibilidade ainda.</p>
+          <p className="texto-fraco">Ninguém marcou indisponibilidade ainda.</p>
         )}
         {todasDisponibilidades.map((d) => (
-          <div key={d.id} style={{ padding: "0.35rem 0", borderTop: "1px solid #332f45" }}>
-            {d.usuario_nome} — indisponível {DIAS[d.dia_semana]} {String(d.hora_inicio).slice(0, 5)}–{String(d.hora_fim).slice(0, 5)}
+          <div key={d.id} className="linha-sessao">
+            <span>
+              <strong>{d.usuario_nome}</strong>
+              {" — "}
+              {d.data ? formatarData(d.data) : `${DIAS[d.dia_semana]} (toda semana)`}
+              {" · "}
+              {hhmm(d.hora_inicio)}–{hhmm(d.hora_fim)}
+            </span>
           </div>
         ))}
       </div>

@@ -5,6 +5,8 @@ import { useAuth } from "../lib/AuthContext";
 import { Layout } from "../components/Layout";
 import { Carregando } from "../components/Carregando";
 import { Avatar } from "../components/Avatar";
+import { ResumoFicha } from "../components/ResumoFicha";
+import { ModalJogadores } from "../components/ModalJogadores";
 import { nomeSistema } from "../lib/sistemas";
 
 const TAM_PAGINA = 10;
@@ -15,6 +17,7 @@ export function DetalheCampanha() {
   const { usuario } = useAuth();
   const [campanha, setCampanha] = useState(null);
   const [personagens, setPersonagens] = useState([]);
+  const [mostrarJogadores, setMostrarJogadores] = useState(false);
   const [filtro, setFiltro] = useState("");
   const [pagina, setPagina] = useState(1);
   const [total, setTotal] = useState(0);
@@ -134,7 +137,16 @@ export function DetalheCampanha() {
       )}
 
       <div className="cartao">
-        <strong>Personagens na campanha</strong>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+          <strong>Personagens na campanha</strong>
+          <button
+            type="button"
+            className="secundario botao-pequeno"
+            onClick={() => setMostrarJogadores(true)}
+          >
+            Ver jogadores
+          </button>
+        </div>
         <div style={{ display: "flex", gap: "0.5rem", marginTop: "0.5rem" }}>
           <input placeholder="Filtrar por nome" value={filtro} onChange={(e) => setFiltro(e.target.value)} />
           <button className="secundario" onClick={() => recarregarPersonagens(1)}>Filtrar</button>
@@ -146,9 +158,12 @@ export function DetalheCampanha() {
             <li key={p.id}>
               <Link to={`/personagens/${p.id}`} className="lista__item">
                 <Avatar url={p.avatar_url} nome={p.nome} tamanho={40} />
-                <span>
-                  <strong>{p.nome}</strong>
-                  <span className="texto-fraco"> · {p.jogador_nome}</span>
+                <span style={{ display: "grid", gap: "0.25rem", minWidth: 0 }}>
+                  <span>
+                    <strong>{p.nome}</strong>
+                    <span className="texto-fraco"> · {p.jogador_nome}</span>
+                  </span>
+                  <ResumoFicha resumo={p.resumo} />
                 </span>
                 <span className="lista__seta" aria-hidden="true">›</span>
               </Link>
@@ -177,6 +192,15 @@ export function DetalheCampanha() {
           </button>
         </div>
       </div>
+
+      {mostrarJogadores && (
+        <ModalJogadores
+          campanhaId={id}
+          souMestre={souMestre}
+          aoFechar={() => setMostrarJogadores(false)}
+          aoMudar={() => recarregarPersonagens(1)}
+        />
+      )}
 
       <div className="cabecalho-pagina__acoes">
         <Link to={`/personagens/novo?campanha_id=${id}`} className="botao primario">+ Criar ficha nesta campanha</Link>

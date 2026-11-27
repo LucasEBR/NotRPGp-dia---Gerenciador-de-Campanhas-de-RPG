@@ -31,11 +31,18 @@ sessoesRouter.put(
       );
       for (const item of itens) {
         await client.query(
-          `insert into disponibilidades (usuario_id, campanha_id, dia_semana, hora_inicio, hora_fim, disponivel)
-           values ($1, $2, $3, $4, $5, $6)
-           on conflict (usuario_id, campanha_id, dia_semana, hora_inicio, hora_fim)
-           do update set disponivel = excluded.disponivel`,
-          [req.user.id, campanhaId, item.dia_semana, item.hora_inicio, item.hora_fim, item.disponivel]
+          `insert into disponibilidades
+             (usuario_id, campanha_id, dia_semana, data, hora_inicio, hora_fim, disponivel)
+           values ($1, $2, $3, $4, $5, $6, $7)`,
+          [
+            req.user.id,
+            campanhaId,
+            item.dia_semana ?? null,
+            item.data ?? null,
+            item.hora_inicio,
+            item.hora_fim,
+            item.disponivel,
+          ]
         );
       }
       await client.query("commit");
@@ -55,11 +62,14 @@ sessoesRouter.get(
   requireCampaignMember(),
   async (req, res) => {
     const { rows } = await query(
-      `select d.*, u.nome as usuario_nome
+      `select d.id, d.usuario_id, d.campanha_id, d.dia_semana,
+              to_char(d.data, 'YYYY-MM-DD') as data,
+              d.hora_inicio, d.hora_fim, d.disponivel,
+              u.nome as usuario_nome
        from disponibilidades d
        join usuarios u on u.id = d.usuario_id
        where d.campanha_id = $1
-       order by d.dia_semana, d.hora_inicio`,
+       order by d.data nulls first, d.dia_semana, d.hora_inicio`,
       [req.params.campanhaId]
     );
     res.json(rows);
@@ -72,18 +82,77 @@ sessoesRouter.get(
  */
 async function buscarConflitos(campanhaId, data, horaInicio, horaFim) {
   const diaSemana = new Date(`${data}T00:00:00`).getDay();
+  // Duas faixas colidem quando uma começa antes de a outra terminar, dos dois lados:
+  // qualquer sobreposição, mesmo parcial, já conta como conflito.
   const { rows } = await query(
     `select distinct u.id, u.nome
      from disponibilidades d
      join usuarios u on u.id = d.usuario_id
      where d.campanha_id = $1
-       and d.dia_semana = $2
        and d.disponivel = false
+       and (d.dia_semana = $2 or d.data = $5::date)
        and d.hora_inicio < $4 and d.hora_fim > $3`,
-    [campanhaId, diaSemana, horaInicio, horaFim]
+    [campanhaId, diaSemana, horaInicio, horaFim, data]
   );
   return rows;
 }
+
+/**
+ * Sugere faixas de horário sem nenhum conflito numa data.
+ * Varre o dia em blocos de 30 min dentro da janela útil e junta os blocos
+ * seguidos em que ninguém está indisponível.
+ */
+async function sugerirHorarios(campanhaId, data, duracaoMin = 180) {
+  const diaSemana = new Date(`${data}T00:00:00`).getDay();
+  const { rows: ocupados } = await query(
+    `select hora_inicio, hora_fim from disponibilidades
+     where campanha_id = $1 and disponivel = false
+       and (dia_semana = $2 or data = $3::date)`,
+    [campanhaId, diaSemana, data]
+  );
+
+  const paraMin = (h) => {
+    const [hh, mm] = String(h).split(":");
+    return Number(hh) * 60 + Number(mm);
+  };
+  const paraHora = (m) =>
+    `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+
+  const bloqueios = ocupados.map((o) => [paraMin(o.hora_inicio), paraMin(o.hora_fim)]);
+  const livre = (ini, fim) => !bloqueios.some(([a, b]) => a < fim && b > ini);
+
+  const JANELA_INICIO = 8 * 60; // 08:00
+  const JANELA_FIM = 24 * 60; // 24:00
+  const PASSO = 30;
+
+  const faixas = [];
+  for (let ini = JANELA_INICIO; ini + duracaoMin <= JANELA_FIM; ini += PASSO) {
+    if (livre(ini, ini + duracaoMin)) {
+      const anterior = faixas[faixas.length - 1];
+      // junta com a faixa anterior quando elas se encostam
+      if (anterior && paraMin(anterior.hora_inicio) + duracaoMin >= ini) {
+        anterior.hora_fim = paraHora(ini + duracaoMin);
+      } else {
+        faixas.push({ hora_inicio: paraHora(ini), hora_fim: paraHora(ini + duracaoMin) });
+      }
+    }
+  }
+  return faixas;
+}
+
+// Mestre consulta os horários livres de uma data antes de marcar
+sessoesRouter.get(
+  "/:campanhaId/sugestoes",
+  requireCampaignMember(),
+  async (req, res) => {
+    const { data, duracao } = req.query;
+    if (!data || !/^\d{4}-\d{2}-\d{2}$/.test(data)) {
+      return res.status(400).json({ error: "Informe a data no formato AAAA-MM-DD." });
+    }
+    const duracaoMin = Math.min(Math.max(parseInt(duracao ?? "180", 10) || 180, 30), 720);
+    res.json(await sugerirHorarios(req.params.campanhaId, data, duracaoMin));
+  }
+);
 
 // Mestre tenta marcar uma sessão: 1ª tentativa bloqueia se houver conflito;
 // com forcar_com_conflito=true, marca mesmo assim e registra o aviso.

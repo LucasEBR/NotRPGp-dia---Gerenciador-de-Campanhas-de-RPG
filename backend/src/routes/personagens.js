@@ -4,7 +4,29 @@ import { validate } from "../middleware/validate.js";
 import {
   criarPersonagemSchema,
   editarPersonagemSchema,
+  definirDonoSchema,
 } from "../schemas/personagem.js";
+import { comResumo } from "../lib/ficha.js";
+
+/** true se o usuário é o mestre da campanha. */
+async function ehMestre(campanhaId, usuarioId) {
+  const { rows } = await query(
+    "select 1 from campanhas where id = $1 and mestre_id = $2",
+    [campanhaId, usuarioId]
+  );
+  return rows.length > 0;
+}
+
+/** true se o usuário participa da campanha (mestre ou jogador). */
+async function ehMembro(campanhaId, usuarioId) {
+  const { rows } = await query(
+    `select 1 from campanhas where id = $1 and mestre_id = $2
+     union
+     select 1 from campanha_jogadores where campanha_id = $1 and jogador_id = $2`,
+    [campanhaId, usuarioId]
+  );
+  return rows.length > 0;
+}
 
 export const personagensRouter = Router();
 
@@ -23,7 +45,7 @@ async function carregarPersonagemDoUsuario(req, res, next) {
 
 // CREATE
 personagensRouter.post("/", validate(criarPersonagemSchema), async (req, res) => {
-  const { campanha_id, nome, ficha, avatar_url } = req.body;
+  const { campanha_id, nome, ficha, avatar_url, jogador_id } = req.body;
 
   // precisa participar da campanha (como jogador ou mestre) para criar ficha nela;
   // o sistema da ficha é sempre o da campanha
@@ -39,13 +61,30 @@ personagensRouter.post("/", validate(criarPersonagemSchema), async (req, res) =>
   }
   const sistema_rpg = membro.rows[0].sistema_rpg;
 
+  // Por padrão a ficha é de quem está criando. Só o mestre pode designar outra
+  // pessoa, e apenas alguém que já participa da campanha.
+  let dono = req.user.id;
+  if (jogador_id && jogador_id !== req.user.id) {
+    if (!(await ehMestre(campanha_id, req.user.id))) {
+      return res
+        .status(403)
+        .json({ error: "Apenas o mestre pode criar ficha para outro jogador." });
+    }
+    if (!(await ehMembro(campanha_id, jogador_id))) {
+      return res
+        .status(400)
+        .json({ error: "Esse jogador não participa desta campanha." });
+    }
+    dono = jogador_id;
+  }
+
   const { rows } = await query(
     `insert into personagens (jogador_id, campanha_id, nome, sistema_rpg, ficha, avatar_url)
      values ($1, $2, $3, $4, $5, $6)
      returning *`,
-    [req.user.id, campanha_id, nome, sistema_rpg, ficha, avatar_url ?? null]
+    [dono, campanha_id, nome, sistema_rpg, ficha, avatar_url ?? null]
   );
-  res.status(201).json(rows[0]);
+  res.status(201).json(comResumo(rows[0]));
 });
 
 // LIST (do usuário logado, com paginação e filtro por campanha)
@@ -68,7 +107,7 @@ personagensRouter.get("/", async (req, res) => {
     [req.user.id, campanhaId]
   );
 
-  res.json({ dados: rows, pagina: page, pageSize, total: total.rows[0].total });
+  res.json({ dados: rows.map(comResumo), pagina: page, pageSize, total: total.rows[0].total });
 });
 
 // READ — o dono vê e edita; o mestre da campanha só vê
@@ -104,6 +143,44 @@ personagensRouter.put(
       [dados.nome, dados.ficha, dados.avatar_url, atual.id]
     );
     res.json(rows[0]);
+  }
+);
+
+/**
+ * Reatribuir o dono da ficha — só o MESTRE da campanha.
+ * Fica num endpoint separado porque a edição da ficha continua sendo só do dono:
+ * o mestre muda de quem é a ficha, não o conteúdo dela.
+ */
+personagensRouter.put(
+  "/:id/dono",
+  validate(definirDonoSchema),
+  async (req, res) => {
+    const { rows: achados } = await query(
+      "select campanha_id from personagens where id = $1",
+      [req.params.id]
+    );
+    if (achados.length === 0) {
+      return res.status(404).json({ error: "Personagem não encontrado." });
+    }
+    const { campanha_id } = achados[0];
+
+    if (!(await ehMestre(campanha_id, req.user.id))) {
+      return res
+        .status(403)
+        .json({ error: "Apenas o mestre da campanha pode mudar o dono da ficha." });
+    }
+    if (!(await ehMembro(campanha_id, req.body.jogador_id))) {
+      return res
+        .status(400)
+        .json({ error: "Esse jogador não participa desta campanha." });
+    }
+
+    const { rows } = await query(
+      `update personagens set jogador_id = $1, atualizado_em = now()
+       where id = $2 returning *`,
+      [req.body.jogador_id, req.params.id]
+    );
+    res.json(comResumo(rows[0]));
   }
 );
 

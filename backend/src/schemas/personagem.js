@@ -14,8 +14,15 @@ export const criarPersonagemSchema = z.object({
   nome: z.string().trim().min(1, "Nome é obrigatório.").max(80),
   ficha: fichaSchema.default({}),
   avatar_url: z.string().url().optional().nullable(),
+  // só o mestre pode informar: designa a ficha a outro jogador da campanha
+  jogador_id: z.string().uuid({ message: "jogador_id inválido." }).optional(),
 });
 
 export const editarPersonagemSchema = criarPersonagemSchema
-  .omit({ campanha_id: true })
+  .omit({ campanha_id: true, jogador_id: true })
   .partial();
+
+// reatribuição de dono: endpoint separado, só para o mestre
+export const definirDonoSchema = z.object({
+  jogador_id: z.string().uuid({ message: "jogador_id inválido." }),
+});

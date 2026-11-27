@@ -214,6 +214,73 @@ a.cartao__titulo:hover { color: var(--cor-destaque-forte); }
   display: inline-block; font-size: 0.75rem; padding: 0.15rem 0.55rem; border-radius: 999px;
   background: rgb(226 180 92 / 0.15); color: var(--cor-ouro);
 }
+/* etiqueta neutra (raça e classe); o nível fica no dourado padrão */
+.resumo-ficha {
+  display: inline-flex; flex-wrap: wrap; gap: 0.3rem; align-items: center;
+}
+.resumo-ficha .etiqueta {
+  background: rgb(255 255 255 / 0.07); color: var(--cor-texto-fraco);
+}
+.resumo-ficha .etiqueta--ouro {
+  background: rgb(226 180 92 / 0.15); color: var(--cor-ouro);
+}
+.resumo-ficha .etiqueta--vazia { opacity: 0.45; }
+
+/* ---------- Faixas de horário (agenda) ---------- */
+.faixas { display: grid; gap: 0.5rem; margin-top: 0.75rem; }
+.faixa {
+  display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;
+  padding: 0.5rem; border: 1px solid var(--cor-borda); border-radius: 8px;
+  background: var(--cor-superficie-2);
+}
+/* os campos dentro da faixa não devem esticar como num formulário comum */
+.faixa input, .faixa select { margin: 0; width: auto; min-width: 0; }
+.faixa input[type="time"] { width: 7.5rem; }
+.faixa input[type="date"] { width: 10rem; }
+
+.faixas__acoes {
+  display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; margin-top: 0.75rem;
+}
+
+.linha-sessao {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 0.5rem; flex-wrap: wrap;
+  padding: 0.5rem 0; border-top: 1px solid var(--cor-borda);
+}
+
+@media (max-width: 640px) {
+  .faixa { gap: 0.35rem; }
+  .faixa input[type="time"] { width: 6.5rem; }
+  .faixa input[type="date"] { width: 100%; }
+}
+
+/* ---------- Modal ---------- */
+.modal-fundo {
+  position: fixed; inset: 0; z-index: 50; background: rgb(0 0 0 / 0.6);
+  display: grid; place-items: center; padding: 1rem;
+}
+.modal {
+  background: var(--cor-superficie); border: 1px solid var(--cor-borda);
+  border-radius: var(--raio); padding: 1.25rem;
+  width: min(520px, 100%); max-height: 80vh; overflow-y: auto; box-shadow: var(--sombra);
+}
+.modal__topo {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 0.75rem; margin-bottom: 0.75rem;
+}
+.modal__jogador {
+  display: flex; align-items: center; gap: 0.75rem;
+  padding: 0.6rem 0; border-top: 1px solid var(--cor-borda);
+}
+.modal__jogador-dados {
+  display: grid; gap: 0.1rem; flex: 1; min-width: 0;
+}
+.modal__jogador-dados strong {
+  display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap;
+}
+.modal__jogador-dados .texto-fraco {
+  font-size: 0.82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 
 .secao { margin-top: 1.75rem; }
 

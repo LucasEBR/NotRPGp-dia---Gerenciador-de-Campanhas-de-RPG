@@ -18,11 +18,25 @@ export function CriarFicha() {
   const [enviandoImagem, setEnviandoImagem] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState(null);
+  const [jogadores, setJogadores] = useState([]);
+  const [donoId, setDonoId] = useState("");
+
+  const souMestre = campanha?.mestre_id === usuario?.id;
 
   useEffect(() => {
     if (!campanhaId) return setErro("Acesse esta tela a partir de uma campanha.");
     api.get(`/campanhas/${campanhaId}`).then(setCampanha).catch((e) => setErro(e.message));
   }, [campanhaId]);
+
+  // Só o mestre escolhe o dono da ficha. O padrão é ele mesmo — o caso da ficha de NPC.
+  useEffect(() => {
+    if (!campanhaId || !souMestre) return;
+    setDonoId(usuario.id);
+    api
+      .get(`/campanhas/${campanhaId}/jogadores`)
+      .then(setJogadores)
+      .catch(() => setJogadores([]));
+  }, [campanhaId, souMestre, usuario?.id]);
 
   async function escolherImagem(e) {
     const arquivo = e.target.files?.[0];
@@ -50,6 +64,8 @@ export function CriarFicha() {
         campanha_id: campanhaId,
         nome: nome.trim(),
         avatar_url: avatarUrl || null,
+        // o backend só aceita este campo vindo do mestre
+        ...(souMestre && donoId ? { jogador_id: donoId } : {}),
       });
       navigate(`/personagens/${personagem.id}`);
     } catch (e) {
@@ -82,6 +98,26 @@ export function CriarFicha() {
 
           <label htmlFor="nome-personagem">Nome do personagem</label>
           <input id="nome-personagem" value={nome} onChange={(e) => setNome(e.target.value)} maxLength={80} required />
+
+          {souMestre && (
+            <>
+              <label htmlFor="dono-ficha">Ficha de quem?</label>
+              <select
+                id="dono-ficha"
+                value={donoId}
+                onChange={(e) => setDonoId(e.target.value)}
+              >
+                {jogadores.map((j) => (
+                  <option key={j.id} value={j.id}>
+                    {j.id === usuario.id ? `${j.nome} (você — NPC)` : j.nome}
+                  </option>
+                ))}
+              </select>
+              <p className="dica">
+                Deixe em você para fichas de NPC. Depois de criada, só o dono edita a ficha.
+              </p>
+            </>
+          )}
 
           {erro && <p className="mensagem-erro">{erro}</p>}
           <button className="primario" type="submit" disabled={!campanha || salvando || enviandoImagem}>

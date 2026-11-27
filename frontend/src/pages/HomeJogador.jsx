@@ -4,6 +4,7 @@ import { api } from "../lib/api";
 import { Layout } from "../components/Layout";
 import { Carregando } from "../components/Carregando";
 import { CampanhaCard } from "../components/CampanhaCard";
+import { ResumoFicha } from "../components/ResumoFicha";
 import { nomeSistema } from "../lib/sistemas";
 import { Avatar } from "../components/Avatar";
 
@@ -110,9 +111,12 @@ export function HomeJogador() {
                   <li key={p.id}>
                     <Link to={`/personagens/${p.id}`} className="lista__item">
                       <Avatar url={p.avatar_url} nome={p.nome} />
-                      <span>
-                        <strong>{p.nome}</strong>
-                        <span className="texto-fraco"> · {nomeSistema(p.sistema_rpg)}</span>
+                      <span style={{ display: "grid", gap: "0.25rem", minWidth: 0 }}>
+                        <span>
+                          <strong>{p.nome}</strong>
+                          <span className="texto-fraco"> · {nomeSistema(p.sistema_rpg)}</span>
+                        </span>
+                        <ResumoFicha resumo={p.resumo} />
                       </span>
                       <span className="lista__seta" aria-hidden="true">›</span>
                     </Link>

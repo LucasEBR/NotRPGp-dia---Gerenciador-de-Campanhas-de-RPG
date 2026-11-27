@@ -58,7 +58,8 @@ a { color: var(--cor-destaque-forte); }
   font-family: var(--fonte-titulo); font-weight: 700; font-size: 1.15rem;
   color: var(--cor-texto); text-decoration: none; margin-right: auto;
 }
-.logo__icone { color: var(--cor-ouro); }
+/* o losango virou o logo em SVG: precisa de tamanho explícito */
+.logo__icone { width: 28px; height: 28px; display: block; flex-shrink: 0; }
 
 .nav { display: flex; align-items: center; gap: 1rem; }
 .nav__links { display: flex; gap: 0.25rem; list-style: none; margin: 0; padding: 0; }

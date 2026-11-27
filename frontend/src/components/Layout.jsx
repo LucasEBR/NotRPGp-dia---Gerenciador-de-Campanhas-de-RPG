@@ -46,7 +46,7 @@ export function Layout({ children, titulo, trilha = [], acoes }) {
       <header className="app-header">
         <div className="app-header__inner">
           <Link to={usuario ? inicio : "/login"} className="logo" onClick={() => setMenuAberto(false)}>
-            <span className="logo__icone" aria-hidden="true">◆</span>
+            <img className="logo__icone" src="/favicon.svg" alt="" aria-hidden="true" />
             NotRPGpédia
           </Link>
 

@@ -30,10 +30,13 @@ export function CalendarioConflito() {
   const [horaFim, setHoraFim] = useState("23:00");
   const [sugestoes, setSugestoes] = useState(null);
   const [conflito, setConflito] = useState(null);
-  const [mensagem, setMensagem] = useState(null);
+  const [mensagem, setMensagem] = useState(null); // { tipo: "sucesso" | "erro", texto }
   const [erro, setErro] = useState(null);
 
   const souMestre = campanha?.mestre_id === usuario?.id;
+
+  const avisar = (texto) => setMensagem({ tipo: "sucesso", texto });
+  const falhar = (texto) => setMensagem({ tipo: "erro", texto });
 
   function carregarDisponibilidades() {
     api.get(`/campanhas/${campanhaId}/disponibilidade`).then((lista) => {
@@ -89,7 +92,7 @@ export function CalendarioConflito() {
   async function salvarDisponibilidade() {
     setMensagem(null);
     if (faixas.some((f) => f.hora_fim <= f.hora_inicio)) {
-      setMensagem("Há uma faixa com a hora final antes da inicial.");
+      falhar("Há uma faixa com a hora final antes da inicial.");
       return;
     }
     try {
@@ -102,10 +105,10 @@ export function CalendarioConflito() {
           disponivel: false,
         })),
       });
-      setMensagem("Disponibilidade salva. Todo horário não listado segue disponível.");
+      avisar("Disponibilidade salva. Todo horário não listado segue disponível.");
       carregarDisponibilidades();
     } catch (e) {
-      setMensagem(e.message);
+      falhar(e.message);
     }
   }
 
@@ -114,14 +117,14 @@ export function CalendarioConflito() {
   async function buscarSugestoes() {
     setSugestoes(null);
     setMensagem(null);
-    if (!data) return setMensagem("Escolha uma data primeiro.");
+    if (!data) return falhar("Escolha uma data primeiro.");
     const duracao = Math.max(emMinutos(horaFim) - emMinutos(horaInicio), 30);
     try {
       setSugestoes(
         await api.get(`/campanhas/${campanhaId}/sugestoes?data=${data}&duracao=${duracao}`)
       );
     } catch (e) {
-      setMensagem(e.message);
+      falhar(e.message);
     }
   }
 
@@ -132,10 +135,10 @@ export function CalendarioConflito() {
     try {
       if (remarcandoId) {
         await api.put(`/campanhas/${campanhaId}/sessoes/${remarcandoId}`, corpo);
-        setMensagem("Sessão remarcada com sucesso!");
+        avisar("Sessão remarcada com sucesso!");
       } else {
         await api.post(`/campanhas/${campanhaId}/sessoes`, corpo);
-        setMensagem("Sessão marcada! Os jogadores foram notificados por e-mail.");
+        avisar("Sessão marcada! Os jogadores foram notificados por e-mail.");
       }
       setRemarcandoId(null);
       setData("");
@@ -143,7 +146,7 @@ export function CalendarioConflito() {
       carregarSessoes();
     } catch (e) {
       if (e.status === 409) setConflito(e.body);
-      else setMensagem(e.message);
+      else falhar(e.message);
     }
   }
 
@@ -169,7 +172,7 @@ export function CalendarioConflito() {
       if (remarcandoId === sessao.id) cancelarRemarcacao();
       carregarSessoes();
     } catch (e) {
-      setMensagem(e.message);
+      falhar(e.message);
     }
   }
 
@@ -362,7 +365,7 @@ export function CalendarioConflito() {
         </div>
       )}
 
-      {mensagem && <p className="mensagem-sucesso">{mensagem}</p>}
+      {mensagem && <p className={`mensagem-${mensagem.tipo}`}>{mensagem.texto}</p>}
 
       <div className="cartao">
         <strong>Sessões marcadas</strong>
